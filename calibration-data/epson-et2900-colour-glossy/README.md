@@ -33,28 +33,35 @@ cyan and greens printed weak, with a clean nozzle check.
 - 2026-11-25 17:46: v0 verification page (job 3182) and the driver comparison (job 3183, the
   same 144 colours sent as plain sRGB) printed on high-gloss, High quality.
 - 2026-11-25 17:48: jobs 3182–3183 came out wrong (a print error); both sent again with the same settings, jobs 3184 (verification) and 3185 (driver).
-- 2026-11-25 19:17: the first scan of the v0 page timed out mid-download and the printer's
-  `.local` name stopped resolving; the stuck scan job was closed and the page scanned by IP
-  (`https://192.168.2.236`), Photo intent (`v0-verify-scan.jpg`).
-- v0 verification: **goals not met**. 73 of 144 colours printable; ΔE00 mean 5.11 (95%
-  8.56); greys: worst cast 4.4, worst tone 3.0 L\*. A steady shift rather than scatter:
-  printable patches measure ΔL\* −2.5, Δa\* −2.2, Δb\* −1.7 on average, light greys bluest
-  (b\* about −4). Paper white reads the same as on the target's scans.
-- 2026-11-25 19:25: driver comparison scanned (`driver-scan.jpg`): **mean 1.19 ΔE00** (95%
-  2.47), colour checker 1.29, skin 1.03; greys worst cast 2.1, worst tone 3.0 L\*. Read
-  through a scanner taken as sRGB, so this is the Epson's print-and-scan loop agreeing with
-  itself, not an absolute measure.
-- v0's model fits the target's own patches (0.47) but mispredicts both evening pages by
-  about 6 ΔE00, in opposite directions (verify page darker, driver page lighter than
-  predicted). The scanner isn't adapting to content: the driver sheet scanned full-page and
-  cropped to its patches differs by 0.4 of 255 on average.
-- 2026-11-25 19:35: the v0 sheet scanned again by mistake for target page 1 (`v0-verify-scan-2.jpg`): it matches the first v0 scan within 0.4 of 255, so the scanner repeats.
-- 2026-11-25: a driver-comparison sheet scanned again in place of target page 1 (`driver-scan-2.jpg`): within 0.8 of 255 of the first driver scan.
+- **Corrected 2026-12-02:** the two unlabelled 144-patch sheets (v0 and driver) were swapped
+  when they were first scanned, so their scans, scores and the conclusions drawn from them were
+  recorded the wrong way round. Nothing was reprinted: each scan was told apart by which
+  sheet's layout the profile's model predicts (about 1 ΔE00 as the right sheet, about 6 as the
+  other). The scans are renamed, both reports rebuilt from the right scans, and the entries
+  below are as corrected. Commit 82ca082's message still carries the wrong conclusion.
+- 2026-11-25 19:17: the first scan of the sheet on the glass timed out mid-download and the
+  printer's `.local` name stopped resolving; the stuck scan job was closed and the page scanned
+  by IP (`https://192.168.2.236`), Photo intent. Taken for the v0 sheet; it was the driver sheet
+  (`driver-scan.jpg`).
+- 2026-11-25 19:25: the other sheet, the v0 verification (`v0-verify-scan.jpg`).
+- v0 verification: 73 of 144 colours printable; **ΔE00 mean 1.19** (95% 2.47); colour checker
+  1.29, skin 1.03, photo colours 1.09. Greys: worst cast 2.1 (goal under 3), **worst tone
+  3.0 L\*, the only goal not met** (under 2).
+- Driver comparison, the same colours sent as plain sRGB: mean 5.11 ΔE00 (95% 8.56); greys
+  worst cast 4.4, worst tone 3.0 L\*. Read through a scanner taken as sRGB, so both are the
+  print-and-scan loop agreeing with itself, not absolute measures.
+- The scanner isn't adapting to content: the v0 sheet scanned full-page and cropped to its
+  patches (`v0-verify-scan-cropped.jpg`) differs by 0.4 of 255 on average.
+- 2026-11-25 evening: the driver sheet scanned again (`driver-scan-2.jpg`), within 0.4 of 255 of
+  its first scan; the v0 sheet scanned again (`v0-verify-scan-2.jpg`), within 0.8 of 255. The
+  repeats score 5.15 (driver) and 0.99 (v0; 95% 1.94, cast 1.6, tone 3.2 L\*).
 - 2026-11-25 evening: target page 1 scanned again in Photo intent
   (`target-1of2-scan-photo-evening.jpg`): within **0.59 ΔE00** mean (95% 1.46) of its
-  morning scan, so neither the target nor the scanner has moved. The evening sheets
-  printed about 6 ΔE00 from what the morning target predicts: the printer printed them
-  differently. Next: reprint the target (`reprint/`, same patches, now labelled) and compare
-  it patch for patch with the morning print.
+  morning scan, so neither the target nor the scanner has moved.
+- 2026-12-02: the labelled target reprinted from Preview (job 3193: high gloss, High, Letter,
+  application colour matching). Page 1 scanned in Photo intent
+  (`reprint/target-1of2-scan-photo.jpg`): mean **0.51 ΔE00** (95% 1.06, worst 2.31) from the
+  first print's morning scan, 0.82 from its evening scan. The printer is steady and the Preview
+  route prints the same as `lp`. Page 2 of the reprint is not scanned.
 - From here every sheet carries a printed label saying what it is (kind, run, version,
   page, file, date).
