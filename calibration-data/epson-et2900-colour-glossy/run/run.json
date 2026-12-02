@@ -55,6 +55,19 @@
     "patches": 144
    },
    "action": "refine"
+  },
+  {
+   "version": 1,
+   "profile": "glossy-v1.icc",
+   "model": "glossy-v1.json",
+   "pages": [],
+   "layout": null,
+   "job": null,
+   "scans": [],
+   "measurement": null,
+   "report": null,
+   "assessment": null,
+   "action": null
   }
  ]
 }

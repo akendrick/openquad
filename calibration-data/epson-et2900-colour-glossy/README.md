@@ -63,5 +63,9 @@ cyan and greens printed weak, with a clean nozzle check.
   (`reprint/target-1of2-scan-photo.jpg`): mean **0.51 ΔE00** (95% 1.06, worst 2.31) from the
   first print's morning scan, 0.82 from its evening scan. The printer is steady and the Preview
   route prints the same as `lp`. Page 2 of the reprint is not scanned.
+- 2026-12-02: v1 refined from the corrected v0 measurement (`run/glossy-v1.*`, default damping
+  0.5); no page made or printed. Estimated from v0's measured greys (not measured on v1):
+  worst tone about 2.1 L\* (goal 2; L\* 15 is the dark end, 95 the light), worst cast about 1.8.
+  Full damping would come to about 1.3 and 2.2.
 - From here every sheet carries a printed label saying what it is (kind, run, version,
   page, file, date).
