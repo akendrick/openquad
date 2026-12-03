@@ -7,6 +7,8 @@
 //                                       [--separations N] [--layer K] [--overlap STEPS] [--step-test] [--coats-chart]
 //                                       [--show-coats] [--colour-separation] [--saturation S]
 //                                       [--on-page] [--place LEFT,TOP] [--fit-off] [--ppi PPI]
+//                                       [--front-corner C] [--front-colour white|black|both] [--front-shape S]
+//                                       [--front-text TEXT] [--double-front]
 //     OpenQuad --snapshot out.png --wizard calibration|colour|process|blocking|guide|contact-sheet [--scan SCAN] [--run RUN]
 //                                       [--photos P1,P2,...] [--landscape] [--white] [--wedge] [--labels] [--crop]
 //                                       (contact-sheet)
@@ -130,6 +132,12 @@ enum Snapshot {
         if arguments.contains("--guide") { model.setGuide(true) }
         if arguments.contains("--marks-outside") { model.setMarksInFit(false) }
         if arguments.contains("--registration") { model.setRegistration(true) }
+        if arguments.contains(where: { $0.hasPrefix("--front-") }) || arguments.contains("--double-front") {
+            let text = value("--front-text")
+            model.setFrontMark(FrontMark(kind: arguments.contains("--double-front") ? "double" : text != nil ? "custom" : "f",
+                                         corner: value("--front-corner") ?? "top-left", colour: value("--front-colour") ?? "white",
+                                         shape: value("--front-shape") ?? "square", text: text ?? ""))
+        }
         if let count = value("--separations").flatMap(Int.init) { model.setNegativeCount(count) }
         if let overlap = value("--overlap").flatMap(Double.init) { model.setSeparationOverlap(overlap) }
         if arguments.contains("--colour-separation") { model.setSeparationKind(.colours) }

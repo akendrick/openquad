@@ -86,6 +86,25 @@ struct NegativeParity {
         }
     }
 
+    @Test func frontIndicationMarks() throws {
+        let v = try vectors("negative")
+        let photo = try #require(v["photo"] as? [String: Any])
+        let width = try #require(photo["width"] as? Int), height = try #require(photo["height"] as? Int)
+        let pixels = ints(photo["pixels"]).map { UInt16($0) }
+        let cases = try #require(v["fronts"] as? [[String: Any]])
+        #expect(cases.count == 7)
+        for c in cases {
+            let front = FrontMark(kind: c["kind"] as! String, corner: c["corner"] as! String, colour: c["colour"] as! String,
+                                  shape: c["shape"] as! String)
+            let settings = NegativeSettings(colour: "orange", mirror: c["mirror"] as! Bool,
+                                            safeEdge: (c["safe_edge"] as! NSNumber).doubleValue, front: front,
+                                            registration: c["registration"] as! Bool)
+            let got = Negative.make(pixels, width: width, height: height, settings: settings, dpi: 100)
+            #expect([got.height, got.width, 3] == ints(c["shape_px"]))
+            #expect(got.pixels.map(Int.init) == ints(c["rgb"]), "\(front)")
+        }
+    }
+
     @Test func darkroomMarks() throws {
         let v = try vectors("negative")
         let masks = try #require(v["masks"] as? [[String: Any]])

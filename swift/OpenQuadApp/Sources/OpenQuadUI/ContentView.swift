@@ -530,6 +530,7 @@ public struct ContentView: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }
+        FrontMarkControls(mark: model.session.front, negativeColour: model.session.negativeColour, set: model.setFrontMark)
     }
 
     // MARK: what a closed section shows in its header
@@ -545,6 +546,8 @@ public struct ContentView: View {
         if model.session.negative {
             set.append("\(model.units.length(model.session.safeEdge)) edge")
             if model.session.outline > 0 { set.append("outlined") }
+            let front = model.session.front
+            set.append(front.kind == "double" ? "double F" : front.kind == "custom" && !front.text.isEmpty ? "mark \(front.text)" : "F")
         }
         if model.session.guide { set.append("guide line") }
         if model.session.registration { set.append("marks") }

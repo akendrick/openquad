@@ -1,8 +1,9 @@
 // Digital negatives for contact printing (carbon). Mirrors openquad/negative.py.
 // The photo is inverted (its light tones get the most ink), printed in black or a
-// UV-blocking colour, inside a safe edge in that colour with an orientation "F" cut
-// into it, then mirrored if asked. The F flips with the image, so it reads correctly
-// in the contact print exactly when the mirror setting was right.
+// UV-blocking colour, inside a safe edge in that colour with a front indication mark (an
+// "F" or the owner's own; see FrontMark) in a corner of it, then mirrored if asked. The mark
+// flips with the image, so it reads correctly in the contact print exactly when the mirror
+// setting was right.
 
 public enum Negative {
     public static let colours: [String: (Double, Double, Double)] = [
@@ -84,6 +85,8 @@ public struct NegativeSettings: Sendable {
     /// Inches of opaque border; 0 for none.
     public let safeEdge: Double
     public let mark: Bool
+    /// The front indication mark: which, in which corner, in what.
+    public let front: FrontMark
     /// Inches of black between the safe edge and the photo (0 for none): clear film on the
     /// negative, so the deepest black the process gives; a border for light-edged photos.
     public let outline: Double
@@ -99,7 +102,7 @@ public struct NegativeSettings: Sendable {
     public let clearTargets: Bool
 
     public init(colour: String = Negative.defaultColour, mirror: Bool = false, safeEdge: Double = 0.25, mark: Bool = true,
-                outline: Double = 0, guide: Bool = false, registration: Bool = false, label: Int = 0,
+                front: FrontMark = FrontMark(), outline: Double = 0, guide: Bool = false, registration: Bool = false, label: Int = 0,
                 clearTargets: Bool = false) {
         precondition(Negative.colours[colour] != nil, "unknown negative colour \(colour)")
         precondition((0.0...2.0).contains(safeEdge), "safe edge must be 0-2 in")
@@ -108,6 +111,7 @@ public struct NegativeSettings: Sendable {
         self.mirror = mirror
         self.safeEdge = safeEdge
         self.mark = mark
+        self.front = front
         self.outline = outline
         self.guide = guide
         self.registration = registration
@@ -148,7 +152,7 @@ extension Negative {
             }
             return make(padded, width: wider, height: taller,
                         settings: NegativeSettings(colour: settings.colour, mirror: settings.mirror,
-                                                   safeEdge: settings.safeEdge, mark: settings.mark,
+                                                   safeEdge: settings.safeEdge, mark: settings.mark, front: settings.front,
                                                    guide: settings.guide, registration: settings.registration,
                                                    label: settings.label, clearTargets: settings.clearTargets), dpi: dpi)
         }
@@ -208,11 +212,7 @@ extension Negative {
                7 * cell < edge {
                 cut(digitGlyphs[settings.label]!, left: left, top: (edge - 7 * cell) / 2)
             }
-            if settings.mark {
-                let glyphHeight = fGlyph.count * cell, glyphWidth = fGlyph[0].count * cell
-                let corner = (edge - glyphHeight) / 2  // only used when the glyph fits, so never negative
-                if glyphHeight < edge && glyphWidth < edge { cut(fGlyph, left: corner, top: corner) }
-            }
+            if settings.mark { settings.front.draw(into: &pixels, width: width, height: height, edge: edge, cell: cell) }
             result = RGBImage(width: width, height: height, pixels: pixels)
         }
         if settings.mirror {

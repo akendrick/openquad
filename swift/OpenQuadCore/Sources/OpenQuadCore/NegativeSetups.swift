@@ -73,6 +73,8 @@ public struct NegativeSetup: Sendable, Equatable, Identifiable {
     /// Darkroom marks in the safe edge: a black guide line round the image, registration marks.
     public var guide: Bool
     public var registration: Bool
+    /// The front indication mark.
+    public var front: FrontMark
     /// The CUPS queue, or nil to choose in the macOS print panel.
     public var printer: String?
     /// The printer's driver options (media type, quality) when printing straight to it.
@@ -85,7 +87,8 @@ public struct NegativeSetup: Sendable, Equatable, Identifiable {
     public var id: String { name }
 
     public init(name: String, colour: String, process: String? = nil, mirror: Bool = false, safeEdge: Double = 0.25,
-                outline: Double = 0, guide: Bool = false, registration: Bool = false, printer: String? = nil,
+                outline: Double = 0, guide: Bool = false, registration: Bool = false, front: FrontMark = FrontMark(),
+                printer: String? = nil,
                 printerOptions: [String: String] = [:], paper: String = "Letter", separation: SetupSeparation? = nil,
                 created: String = "") {
         self.name = name
@@ -96,6 +99,7 @@ public struct NegativeSetup: Sendable, Equatable, Identifiable {
         self.outline = outline
         self.guide = guide
         self.registration = registration
+        self.front = front
         self.printer = printer
         self.printerOptions = printerOptions
         self.paper = paper
@@ -114,6 +118,7 @@ public struct NegativeSetup: Sendable, Equatable, Identifiable {
         var outline: Double
         var guide: Bool?  // absent in setups saved before darkroom marks
         var registration: Bool?
+        var front_mark: FrontMark?  // absent in setups saved before front mark options
         var printer: String?
         var printer_options: [String: String]?  // absent in setups saved before printer options
         var paper: String
@@ -148,13 +153,15 @@ public struct NegativeSetup: Sendable, Equatable, Identifiable {
         }
         return NegativeSetup(name: file.name, colour: file.colour, process: file.process, mirror: file.mirror,
                              safeEdge: min(max(file.safe_edge, 0), 2), outline: min(max(file.outline, 0), 1),
-                             guide: file.guide ?? false, registration: file.registration ?? false, printer: file.printer,
+                             guide: file.guide ?? false, registration: file.registration ?? false,
+                             front: file.front_mark ?? FrontMark(), printer: file.printer,
                              printerOptions: file.printer_options ?? [:], paper: file.paper, separation: separation, created: file.created ?? "")
     }
 
     public func encode() throws -> Data {
         let file = File(format: "openquad-setup", version: 1, name: name, colour: colour, process: process, mirror: mirror,
-                        safe_edge: safeEdge, outline: outline, guide: guide, registration: registration, printer: printer,
+                        safe_edge: safeEdge, outline: outline, guide: guide, registration: registration,
+                        front_mark: front == FrontMark() ? nil : front, printer: printer,
                         printer_options: printerOptions.isEmpty ? nil : printerOptions, paper: paper,
                         separation: separation.map { s in
                             SetupSeparation.File(steps: s.steps, splits: s.splits, overlap: s.overlap,

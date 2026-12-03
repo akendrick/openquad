@@ -63,8 +63,12 @@ from openquad.linearize import linearize, tone_report
 from openquad.measure import Measurement, load_scan, measure_pair, measure_scan
 from openquad.negative import (
     DEFAULT_COLOUR,
+    FRONT_COLOURS,
+    FRONT_CORNERS,
+    FRONT_SHAPES,
     MIXTURE_COLOURS,
     NEGATIVE_COLOURS,
+    FrontMark,
     NegativeSettings,
     make_negative,
     negative_ppi,
@@ -240,7 +244,18 @@ def build_parser() -> argparse.ArgumentParser:
                      help="ink colour of the negative (default black)")  # fmt: skip
     neg.add_argument("--mirror", action="store_true", help="flip left to right")
     neg.add_argument("--safe-edge", type=float, default=0.25, help="opaque border, inches (0.25)")
-    neg.add_argument("--no-mark", action="store_true", help="leave the orientation F out")
+    neg.add_argument("--no-mark", action="store_true", help="leave the front indication mark out")
+    front = neg.add_mutually_exclusive_group()
+    front.add_argument("--front-text", metavar="TEXT",
+                       help="custom front mark: 1-2 characters or emoji")  # fmt: skip
+    front.add_argument("--double-front", action="store_true",
+                       help="F top left cut clear, F bottom left black")  # fmt: skip
+    neg.add_argument("--front-corner", choices=FRONT_CORNERS, default="top-left",
+                     help="the front mark's corner (default top-left)")  # fmt: skip
+    neg.add_argument("--front-colour", choices=FRONT_COLOURS, default="white",
+                     help="white: clear; black: ink; both: shape")  # fmt: skip
+    neg.add_argument("--front-shape", choices=FRONT_SHAPES, default="square",
+                     help="the clear shape behind the mark with --front-colour both")  # fmt: skip
     neg.add_argument("--outline", type=float, default=0.0, metavar="INCHES",
                      help="black outline inside the safe edge (default none)")  # fmt: skip
     neg.add_argument("--process", type=Path, help="process curve (.oqproc) to apply first")
@@ -829,6 +844,13 @@ def _negative(args: argparse.Namespace) -> None:
         mirror=args.mirror,
         safe_edge=args.safe_edge,
         mark=not args.no_mark,
+        front=FrontMark(
+            kind="double" if args.double_front else "custom" if args.front_text else "f",
+            corner=args.front_corner,
+            colour=args.front_colour,
+            shape=args.front_shape,
+            text=args.front_text or "",
+        ),
         outline=args.outline,
         guide=args.guide,
         registration=args.registration,
