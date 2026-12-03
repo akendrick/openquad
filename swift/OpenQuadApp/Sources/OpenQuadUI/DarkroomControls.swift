@@ -105,3 +105,69 @@ struct SheetPreview: View {
         }
     }
 }
+
+/// The negative's front indication mark: which mark, its corner, its colour and the shape
+/// behind it, or up to two characters of your own.
+struct FrontMarkControls: View {
+    let mark: FrontMark
+    let negativeColour: String
+    let set: (FrontMark) -> Void
+
+    static let kindLabels = [("f", "F"), ("double", "Double front indicator"), ("custom", "Custom indicator")]
+    static let cornerLabels = [("top-left", "Top left"), ("top-right", "Top right"), ("bottom-left", "Bottom left"),
+                               ("bottom-right", "Bottom right")]
+    static let colourLabels = [("white", "White (cut clear)"), ("black", "Black"), ("both", "Both")]
+    static let shapeLabels = [("square", "Square"), ("circle", "Circle"), ("triangle", "Triangle")]
+
+    private func binding(_ path: WritableKeyPath<FrontMark, String>) -> Binding<String> {
+        Binding(get: { mark[keyPath: path] }, set: { value in
+            var changed = mark
+            changed[keyPath: path] = value
+            set(FrontMark(kind: changed.kind, corner: changed.corner, colour: changed.colour, shape: changed.shape,
+                          text: changed.text))
+        })
+    }
+
+    var body: some View {
+        Picker("Front Indication Mark", selection: binding(\.kind)) {
+            ForEach(Self.kindLabels, id: \.0) { Text($0.1).tag($0.0) }
+        }
+        if mark.kind == "custom" {
+            TextField("Indicator", text: binding(\.text), prompt: Text("1–2 characters"))
+                .help("Type or paste up to two characters, emoji too")
+        }
+        if mark.kind == "double" {
+            Text("An F top left cut clear, so it prints, and an F bottom left in black, which shows on the film under a "
+                 + "red safelight.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        } else {
+            Picker("Corner", selection: binding(\.corner)) {
+                ForEach(Self.cornerLabels, id: \.0) { Text($0.1).tag($0.0) }
+            }
+            Picker("Colour", selection: binding(\.colour)) {
+                ForEach(Self.colourLabels, id: \.0) { Text($0.1).tag($0.0) }
+            }
+            if mark.colour == "both" {
+                Picker("Shape", selection: binding(\.shape)) {
+                    ForEach(Self.shapeLabels, id: \.0) { Text($0.1).tag($0.0) }
+                }
+            }
+            Text(note)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    private var note: String {
+        var text = switch mark.colour {
+        case "black": "In black ink: it shows on the film under a red safelight but doesn't print."
+        case "both": "A clear \(mark.shape) that prints, with the mark in black inside it, readable on the film under a "
+            + "red safelight."
+        default: "Cut clear: it prints, and reads correctly in the contact print when the mirror setting is right."
+        }
+        if mark.colour != "white" && negativeColour == "black" { text += " On a black negative black marks don't show." }
+        if mark.kind == "custom" && mark.customText == nil { text += " Type a mark; until then the F is used." }
+        return text
+    }
+}

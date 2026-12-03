@@ -230,7 +230,12 @@ openquad negative photo.tif -o neg.tif --colour green --fit Letter   # 2. a nega
 ```
 
 The orientation **F** in the safe edge prints in the carbon print: if it reads backwards, flip
-`--mirror`.
+`--mirror`. It's the front indication mark, and you can change it: `--front-corner` moves it to
+another corner; `--front-colour black` puts it in black ink (it shows on the film under a red
+safelight but doesn't print), and `both` puts a black mark inside a clear shape (`--front-shape`
+square, circle or triangle); `--double-front` makes two, an F top left cut clear and one bottom
+left in black; `--front-text` uses up to two characters of your own, emoji too, in place of the
+F. In the app it's the **Front Indication Mark** menu under Registration and step wedges.
 
 Red and orange negatives are hard to see under a red safelight: `--guide` adds a black line round
 the image and `--registration` adds targets and corner crop marks, all in black ink in the safe

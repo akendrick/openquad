@@ -175,7 +175,13 @@ def composite_vectors() -> dict[str, Any]:
 
 
 def negative_vectors() -> dict[str, Any]:
-    from openquad.negative import NEGATIVE_COLOURS, NegativeSettings, ink_to_rgb, make_negative
+    from openquad.negative import (
+        NEGATIVE_COLOURS,
+        FrontMark,
+        NegativeSettings,
+        ink_to_rgb,
+        make_negative,
+    )
 
     photo = np.tile(np.rint(np.linspace(0, 65535, 12)).astype(np.uint16), (10, 1))
     photo[3, 4] = 1234
@@ -225,7 +231,25 @@ def negative_vectors() -> dict[str, Any]:
                 "rgb": _ints(negative),
             }
         )
+    fronts = []  # the front indication mark's corners, colours and shapes (not custom text)
+    for kind, corner, colour, shape, mirror, edge, registration in [
+        ("f", "top-right", "white", "square", False, 0.4, False),
+        ("f", "bottom-left", "black", "square", True, 0.4, False),
+        ("f", "bottom-right", "both", "square", False, 0.4, True),
+        ("f", "top-left", "both", "circle", False, 0.4, False),
+        ("f", "top-right", "both", "triangle", True, 0.5, False),
+        ("double", "top-right", "both", "circle", False, 0.4, True),
+        ("f", "top-left", "both", "square", False, 0.1, False),  # too thin for the shape
+    ]:  # fmt: skip
+        front = FrontMark(kind=kind, corner=corner, colour=colour, shape=shape)
+        settings = NegativeSettings(colour="orange", mirror=mirror, safe_edge=edge, front=front,
+                                    registration=registration)  # fmt: skip
+        negative = make_negative(photo, settings, 100.0)
+        fronts.append({"kind": kind, "corner": corner, "colour": colour, "shape": shape,
+                       "mirror": mirror, "safe_edge": edge, "registration": registration,
+                       "shape_px": list(negative.shape), "rgb": _ints(negative)})  # fmt: skip
     return {
+        "fronts": fronts,
         "colours": {name: list(rgb) for name, rgb in NEGATIVE_COLOURS.items()},
         "coverage": _floats(coverage),
         "ink_to_rgb": {

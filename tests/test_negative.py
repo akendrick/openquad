@@ -11,8 +11,11 @@ from openquad.imageio import read_dpi
 from openquad.negative import (
     F_GLYPH,
     NEGATIVE_COLOURS,
+    FrontMark,
     NegativeSettings,
     add_safe_edge,
+    character_count,
+    front_shape,
     make_negative,
     negative_ppi,
 )
@@ -194,3 +197,129 @@ def test_negative_command_outline(tmp_path: Path) -> None:
     neg = tifffile.imread(out)
     assert neg.shape[:2] == (30 + 20, 40 + 20)
     assert np.all(neg[:10] == 65535)
+
+
+WIDE = np.full((60, 60), 40000, dtype=np.uint16)
+
+
+def corner_pixels(neg: np.ndarray, corner: str, size: int = 50) -> np.ndarray:
+    rows = slice(None, size) if corner.startswith("top") else slice(-size, None)
+    cols = slice(None, size) if corner.endswith("left") else slice(-size, None)
+    return neg[rows, cols, 0]
+
+
+@pytest.mark.parametrize("corner", ["top-left", "top-right", "bottom-left", "bottom-right"])
+def test_front_mark_goes_in_the_chosen_corner(corner: str) -> None:
+    neg = make_negative(
+        WIDE,
+        NegativeSettings(colour="green", safe_edge=0.5, front=FrontMark(corner=corner)),
+        dpi=100,
+    )
+    for other in ("top-left", "top-right", "bottom-left", "bottom-right"):
+        assert (corner_pixels(neg, other) == 65535).any() == (other == corner)
+
+
+def test_front_mark_in_black_ink_and_both() -> None:
+    edge_ink = make_negative(WIDE, NegativeSettings(colour="green", safe_edge=0.5, mark=False), 100)
+    black = make_negative(
+        WIDE, NegativeSettings(colour="green", safe_edge=0.5, front=FrontMark(colour="black")), 100
+    )
+    mark = corner_pixels(black, "top-left") != corner_pixels(edge_ink, "top-left")
+    assert mark.sum() == F_GLYPH.sum() * 4**2  # an F of 4 px cells
+    assert (corner_pixels(black, "top-left")[mark] == 0).all()
+    for shape in ("square", "circle", "triangle"):
+        both = make_negative(
+            WIDE,
+            NegativeSettings(
+                colour="green", safe_edge=0.5, front=FrontMark(colour="both", shape=shape)
+            ),
+            100,
+        )
+        corner = corner_pixels(both, "top-left")
+        clear, ink = (corner == 65535).sum(), (corner == 0).sum()
+        assert clear > ink > 0  # a clear shape with a black mark inside
+
+
+def test_double_front_marks_top_left_clear_bottom_left_black() -> None:
+    neg = make_negative(
+        WIDE, NegativeSettings(colour="orange", safe_edge=0.5, front=FrontMark(kind="double")), 100
+    )
+    assert (corner_pixels(neg, "top-left") == 65535).sum() == F_GLYPH.sum() * 16
+    assert (corner_pixels(neg, "bottom-left") == 0).sum() == F_GLYPH.sum() * 16
+    assert not (corner_pixels(neg, "top-right") == 65535).any()
+
+
+def test_front_shapes() -> None:
+    assert front_shape("square", 9).all()
+    circle, triangle = front_shape("circle", 9), front_shape("triangle", 9)
+    assert circle[4].all() and not circle[0, 0] and circle.sum() < 81
+    assert triangle[-1].all() and triangle[0].sum() == 1  # standing on its base
+
+
+def test_custom_front_mark_text() -> None:
+    plain = make_negative(WIDE, NegativeSettings(safe_edge=0.5, colour="green", mark=False), 100)
+    custom = make_negative(
+        WIDE,
+        NegativeSettings(safe_edge=0.5, colour="green", front=FrontMark(kind="custom", text="AK")),
+        100,
+    )
+    changed = (custom != plain).any(axis=2)
+    rows, cols = np.flatnonzero(changed.any(axis=1)), np.flatnonzero(changed.any(axis=0))
+    assert rows[-1] < 50 and cols[0] < 50 and changed.sum() > 50  # in the top-left of the edge
+    assert (custom[changed] == 65535).all()
+
+
+@pytest.mark.parametrize(
+    ("text", "count"),
+    [
+        ("F", 1),
+        ("AK", 2),
+        ("\U0001f990", 1),
+        ("\U0001f44d\U0001f3fd", 1),
+        ("\U0001f1e8\U0001f1e6", 1),
+        ("e\u0301x", 2),
+        ("ABC", 3),
+    ],
+)
+def test_characters_are_counted_as_people_count_them(text: str, count: int) -> None:
+    assert character_count(text) == count
+
+
+@pytest.mark.parametrize(
+    ("kwargs", "message"),
+    [
+        ({"kind": "custom", "text": "ABC"}, "1-2 characters"),
+        ({"kind": "custom"}, "1-2 characters"),
+        ({"corner": "middle"}, "unknown corner"),
+        ({"colour": "red"}, "front mark colour"),
+        ({"shape": "star"}, "unknown shape"),
+        ({"kind": "triple"}, "unknown front mark"),
+    ],
+)
+def test_front_marks_are_checked(kwargs: dict[str, str], message: str) -> None:
+    with pytest.raises(ValueError, match=message):
+        FrontMark(**kwargs)
+
+
+def test_negative_command_front_mark(tmp_path: Path) -> None:
+    out = tmp_path / "neg.tif"
+    argv = [
+        "negative",
+        str(photo(tmp_path)),
+        "-o",
+        str(out),
+        "--safe-edge",
+        "0.5",
+        "--front-corner",
+        "bottom-right",
+        "--front-colour",
+        "both",
+        "--front-shape",
+        "circle",
+    ]
+    assert main(argv) == 0
+    neg = tifffile.imread(out)
+    assert (corner_pixels(neg, "bottom-right") == 65535).any()
+    assert not (corner_pixels(neg, "top-left") == 65535).any()
+    assert main(["negative", str(photo(tmp_path)), "-o", str(out), "--double-front"]) == 0
+    assert main(["negative", str(photo(tmp_path)), "-o", str(out), "--front-text", "OK"]) == 0
