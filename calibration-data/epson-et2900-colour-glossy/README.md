@@ -67,5 +67,11 @@ cyan and greens printed weak, with a clean nozzle check.
   0.5); no page made or printed. Estimated from v0's measured greys (not measured on v1):
   worst tone about 2.1 L\* (goal 2; L\* 15 is the dark end, 95 the light), worst cast about 1.8.
   Full damping would come to about 1.3 and 2.2.
+- 2026-12-05 13:32: photo test of v1 (as built, damping 0.5) against the driver. Andrew Rodney's
+  2014 printer test file (digitaldog.net; 16-bit Adobe RGB, 2000x2500 at 250 ppi; not kept here:
+  it isn't ours to redistribute), printed twice at 8x10 in, same settings as the target: job
+  3196 converted through `run/glossy-v1.icc` (what `print --colour-profile` does), job 3197
+  converted from Adobe RGB to sRGB with no OpenQuad profile (the driver's own colour management).
+  Each carries a printed label saying which it is. To be judged side by side by eye.
 - From here every sheet carries a printed label saying what it is (kind, run, version,
   page, file, date).
