@@ -81,5 +81,10 @@ cyan and greens printed weak, with a clean nozzle check.
   - Banding: v1's colour transitions are too abrupt, with obvious banding. v1's tables
     turn back on themselves in places (7 direction flips along a grey to cyan ramp, 6 to
     blue; the driver is a smooth matrix with none).
+- Banding fixed in the profile builder (inverse tables smoothed, held more loosely past the
+  gamut's edge). `run/glossy-v1-smoothed.icc` is v1's model rebuilt with the new tables: 12
+  turns along the 18 test gradients instead of 129, the sharpest bend 1.7 levels instead of 5.6.
+  `glossy-v1.icc` stays as printed. Dog page made through it (`dog-v1-smoothed.tif`, outside the
+  repo), not printed yet.
 - From here every sheet carries a printed label saying what it is (kind, run, version,
   page, file, date).

@@ -296,6 +296,12 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- Colour profiles no longer print gradients with bands. Each entry of the inverse tables was
+  searched for on its own, so neighbours could land apart, most of all past the edge of the
+  printer's gamut; on the Epson ET-2900 glossy run the RGB sent turned back 129 times along 18
+  gradients, and the photo test showed obvious banding. The tables are now smoothed (each entry
+  pulled lightly towards its neighbours, colours the printer can't make more loosely): 12 turns,
+  for 0.15 ΔE00 on colours it can make. Python and the Mac app build the same tables.
 - With Fit within printable area off, a print or negative moved on the page kept its marks'
   border inside the margins, pushing the photo in from the margin. Now the photo goes to the
   margin and the border lies in it, as when centred.

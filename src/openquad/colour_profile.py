@@ -11,7 +11,9 @@ target took. From the target's measurements this builds
   the nearest of a coarse grid of RGB, then refined. A colour the printer can't make is
   sent as the nearest one it can (relative colourimetric); the perceptual table first
   scales towards the printer's black (black-point compensation), so shadows keep their
-  detail rather than all clipping to the same black;
+  detail rather than all clipping to the same black. Each colour is searched for on its
+  own, so neighbouring entries can land apart (most of all past the gamut's edge); the
+  tables are then smoothed, so gradients print without bands;
 - an **ICC v2 output profile** holding both (A2B0-2, B2A0-2) and a gamut tag, which
   OpenQuad, ColorSync and other apps can use.
 
@@ -43,6 +45,8 @@ A2B_GRID = 17  # ICC table sizes
 B2A_GRID = 33
 SEARCH_GRID = 12  # coarse RGB grid the inverse starts from
 GAMUT_LIMIT = 1.0  # ΔE76 beyond which a colour counts as out of gamut
+TABLE_SMOOTHING = 0.3  # how strongly each inverse table entry is pulled to its neighbours
+TABLE_PASSES = 50
 
 
 class ProfileError(ValueError):
@@ -261,6 +265,30 @@ def invert(model: ForwardModel, lab: NDArray[np.float64], steps: int = 8) -> NDA
     return rgb
 
 
+def smooth_table(
+    rgb: NDArray[np.float64], gamut: NDArray[np.float64], grid: int
+) -> NDArray[np.float64]:
+    """An inverse table (grid³, 3) smoothed: each entry is pulled towards the average of
+    its six neighbours, with `TABLE_SMOOTHING` weighed against keeping where it was. An
+    entry for a colour the printer can't make (`gamut`, ΔE76 to the nearest it can) is held
+    more loosely the further out it is, as nearest-printable colours found one at a time
+    jump about most. Without this, gradients print with bands."""
+    found = np.asarray(rgb, dtype=np.float64).reshape(grid, grid, grid, 3)
+    distance = np.asarray(gamut, dtype=np.float64).reshape(grid, grid, grid, 1)
+    hold = np.where(distance <= GAMUT_LIMIT, 1.0, 1.0 / (1.0 + distance))
+    table = found.copy()
+    for _ in range(TABLE_PASSES):
+        p = np.pad(table, ((1, 1), (1, 1), (1, 1), (0, 0)), mode="edge")
+        around = (
+            p[2:, 1:-1, 1:-1] + p[:-2, 1:-1, 1:-1]
+            + p[1:-1, 2:, 1:-1] + p[1:-1, :-2, 1:-1]
+            + p[1:-1, 1:-1, 2:] + p[1:-1, 1:-1, :-2]
+        ) / 6  # fmt: skip
+        table = (hold * found + TABLE_SMOOTHING * around) / (hold + TABLE_SMOOTHING)
+    result: NDArray[np.float64] = table.reshape(-1, 3)
+    return result
+
+
 # --- ICC -------------------------------------------------------------------------------
 
 
@@ -341,7 +369,12 @@ def build_tables(model: ForwardModel) -> ProfileTables:
     colourimetric = invert(model, wanted)
     gamut = np.sqrt(((model.lab(colourimetric) - wanted) ** 2).sum(axis=1))
     perceptual = invert(model, compensate_black(wanted, black_point(model)))
-    return ProfileTables(model.lab(rgb), perceptual, colourimetric, gamut)
+    return ProfileTables(
+        model.lab(rgb),
+        smooth_table(perceptual, gamut, B2A_GRID),
+        smooth_table(colourimetric, gamut, B2A_GRID),
+        gamut,
+    )
 
 
 def icc_profile(

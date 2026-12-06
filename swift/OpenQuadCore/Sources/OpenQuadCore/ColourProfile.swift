@@ -17,6 +17,8 @@ public enum ColourProfiles {
     public static let a2bGrid = 17
     public static let b2aGrid = 33
     public static let searchGrid = 12
+    public static let tableSmoothing = 0.3  // how strongly each inverse table entry is pulled to its neighbours
+    public static let tablePasses = 50
     public static let gamutLimit = 1.0  // ΔE76 beyond which a colour counts as out of gamut
     static let foldSeed: UInt32 = 11
 }
@@ -370,7 +372,41 @@ public struct ProfileTables: Sendable {
         let gamut = zip(colourimetric, wanted).map { Colour.deltaE76(model.lab($0), $1) }
         let black = ColourProfiles.blackPoint(model)
         let perceptual = ColourProfiles.invert(model, wanted.map { ColourProfiles.compensateBlack($0, black: black) })
-        return ProfileTables(a2b: a2b, b2aPerceptual: perceptual, b2aColourimetric: colourimetric, gamut: gamut)
+        let grid = ColourProfiles.b2aGrid
+        return ProfileTables(a2b: a2b, b2aPerceptual: smooth(perceptual, gamut: gamut, grid: grid),
+                             b2aColourimetric: smooth(colourimetric, gamut: gamut, grid: grid), gamut: gamut)
+    }
+
+    /// An inverse table (grid³ entries) smoothed: each entry is pulled towards the average of its six
+    /// neighbours, with `tableSmoothing` weighed against keeping where it was. An entry for a colour the printer
+    /// can't make (`gamut`, ΔE76 to the nearest it can) is held more loosely the further out it is, as
+    /// nearest-printable colours found one at a time jump about most. Without this, gradients print with bands.
+    public static func smooth(_ found: [[Double]], gamut: [Double], grid n: Int) -> [[Double]] {
+        let weight = ColourProfiles.tableSmoothing
+        let hold = gamut.map { $0 <= ColourProfiles.gamutLimit ? 1.0 : 1.0 / (1.0 + $0) }
+        func index(_ i: Int, _ j: Int, _ k: Int) -> Int {
+            (min(max(i, 0), n - 1) * n + min(max(j, 0), n - 1)) * n + min(max(k, 0), n - 1)
+        }
+        var table = found
+        for _ in 0..<ColourProfiles.tablePasses {
+            var next = table
+            for i in 0..<n {
+                for j in 0..<n {
+                    for k in 0..<n {
+                        let here = (i * n + j) * n + k
+                        let neighbours = [index(i + 1, j, k), index(i - 1, j, k), index(i, j + 1, k),
+                                          index(i, j - 1, k), index(i, j, k + 1), index(i, j, k - 1)]
+                        for c in 0..<3 {
+                            var around = 0.0
+                            for m in neighbours { around += table[m][c] }
+                            next[here][c] = (hold[here] * found[here][c] + weight * (around / 6)) / (hold[here] + weight)
+                        }
+                    }
+                }
+            }
+            table = next
+        }
+        return table
     }
 }
 

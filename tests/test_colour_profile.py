@@ -25,19 +25,25 @@ from openquad.colour import (
     srgb_to_linear,
     xyz_to_lab,
 )
+from openquad.colour_convert import to_device
 from openquad.colour_profile import (
+    B2A_GRID,
     GAMUT_LIMIT,
     ForwardModel,
     ProfileError,
     ProfileReport,
+    ProfileTables,
+    _lab_grid,
     black_point,
     build_profile,
+    build_tables,
     compensate_black,
     decode_lab,
     encode_lab,
     fit_forward,
     icc_profile,
     invert,
+    smooth_table,
 )
 from openquad.colour_target import ColourMeasurement, make_target
 from openquad.quadfile import MAX_VALUE
@@ -158,6 +164,62 @@ def test_greys_stay_grey(report: ProfileReport) -> None:
     assert report.neutral_cast.max() < 0.5
     summary = report.summary()
     assert "255 patches" in summary and "worst cast" in summary and "left out" in summary
+
+
+def test_smoothing_flattens_a_jump_but_keeps_gradients() -> None:
+    n = 9
+    levels = np.linspace(0, 1, n)
+    i, j, k = np.meshgrid(levels, levels, levels, indexing="ij")
+    linear = np.stack([i, 0.5 * j + 0.2 * k, 1 - i], axis=-1).reshape(-1, 3)
+    jumped = linear.copy()
+    centre = (4 * n + 4) * n + 4
+    jumped[centre] += 0.2
+    inside = np.zeros(n**3)
+    smoothed = smooth_table(jumped, inside, n)
+    assert abs(smoothed[centre] - linear[centre]).max() < 0.17  # pulled back towards the rest
+    box = np.zeros((n, n, n), dtype=bool)
+    box[3:-3, 3:-3, 3:-3] = True
+    inner = box.reshape(-1)
+    inner[centre] = False
+    near = smooth_table(linear, inside, n)
+    assert abs(near[inner] - linear[inner]).max() < 1e-3  # a smooth gradient is kept
+
+
+def _turns(profile: bytes) -> int:
+    """How often the RGB sent turns back along gradients between grey, white, black and the
+    six primaries and secondaries: each turn prints as a band."""
+    t = np.linspace(0, 1, 256)[:, None]
+    ends = ((0, 255, 255), (255, 0, 255), (255, 255, 0), (255, 0, 0), (0, 255, 0), (0, 0, 255))
+    turns = 0
+    for colour in ends:
+        for start in (0, 128, 255):
+            ramp = start * (1 - t) + np.array(colour) * t
+            sent = to_device((ramp[None] * 257).astype(np.uint16), None, profile)[0] / 257
+            step = np.diff(sent, axis=0)
+            turns += int(((step[1:] * step[:-1]) < -0.05).sum())
+    return turns
+
+
+EPSON_RUN = Path(__file__).parents[1] / "calibration-data/epson-et2900-colour-glossy/run"
+EPSON_V1 = EPSON_RUN / "glossy-v1.json"
+
+
+def test_gradients_do_not_band_through_the_epson_glossy_profile() -> None:
+    # v1 as first built (each entry searched for on its own) printed with obvious banding.
+    model = ForwardModel.from_json(EPSON_V1.read_text(encoding="utf-8"))
+    tables = build_tables(model)
+    wanted = _lab_grid(B2A_GRID)
+    raw = ProfileTables(
+        tables.a2b,
+        invert(model, compensate_black(wanted, black_point(model))),
+        invert(model, wanted),
+        tables.gamut,
+    )
+    smooth, rough = _turns(icc_profile(model, "x", tables)), _turns(icc_profile(model, "x", raw))
+    assert smooth < 0.25 * rough, (smooth, rough)
+    inside = tables.gamut <= GAMUT_LIMIT  # and printable colours still land where wanted
+    landed = delta_e_2000(model.lab(tables.b2a_colourimetric[inside]), wanted[inside])
+    assert landed.mean() < 0.3
 
 
 def test_averages_several_prints() -> None:
