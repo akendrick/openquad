@@ -78,7 +78,8 @@ cyan and greens printed weak, with a clean nozzle check.
   - Why yellow: with no scanner model, the scanner read v0's greys as slightly blue (b\* -0.5
     to -2), so v1 added yellow (in the highlights it sends b\* +0.6 to +0.9 more than v0).
     The eye disagrees with the scanner, so the scanner's own bias is the likely cause.
-  - Blending: v1's tables turn back on themselves in places (7 direction flips along a grey
-    to cyan ramp, 6 to blue; the driver is a smooth matrix with none).
+  - Banding: v1's colour transitions are too abrupt, with obvious banding. v1's tables
+    turn back on themselves in places (7 direction flips along a grey to cyan ramp, 6 to
+    blue; the driver is a smooth matrix with none).
 - From here every sheet carries a printed label saying what it is (kind, run, version,
   page, file, date).
