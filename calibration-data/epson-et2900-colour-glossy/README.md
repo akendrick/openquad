@@ -85,6 +85,9 @@ cyan and greens printed weak, with a clean nozzle check.
   gamut's edge). `run/glossy-v1-smoothed.icc` is v1's model rebuilt with the new tables: 12
   turns along the 18 test gradients instead of 129, the sharpest bend 1.7 levels instead of 5.6.
   `glossy-v1.icc` stays as printed. Dog page made through it (`dog-v1-smoothed.tif`, outside the
-  repo), not printed yet.
+  repo).
+- 2026-12-07 18:34: that dog page printed through `run/glossy-v1-smoothed.icc`, same settings
+  as the target and the earlier photo tests: job 3198, labelled "through profile glossy-v1,
+  smoothed tables". To be judged against jobs 3196 and 3197 for banding.
 - From here every sheet carries a printed label saying what it is (kind, run, version,
   page, file, date).
