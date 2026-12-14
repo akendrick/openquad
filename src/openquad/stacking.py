@@ -186,12 +186,14 @@ def stack_test(
     strips: Sequence[tuple[str, StackPlan | None]],
     dpi: float = 300.0,
     photo: NDArray[np.uint16] | None = None,
+    width: float | None = None,
 ) -> list[NDArray[np.uint16]]:
     """One sheet comparing stacks, as the greyscale image of each of its films.
 
     A numbered step scale (with its gradient) for each (heading, plan), one above the other;
     None is a single negative, with clear film over it. With a photo, it is repeated along the
-    foot of the sheet, once through each plan in the same order, to judge sharpness and grain.
+    foot of the sheet, once through each plan under its heading, to judge sharpness and grain.
+    `width` (inches) makes the sheet larger than its usual size.
     Every strip gets the same exposure, so the print compares the stacks alone."""
     if not strips:
         raise ValueError("a stack test needs at least one strip")
@@ -199,8 +201,13 @@ def stack_test(
     steps = {plan.steps for _, plan in strips if plan} or {DEFAULT_STEPS}
     if len(steps) > 1:
         raise ValueError("the stacks in one test must use the same step scale")
-    scale = _compact_scale(steps.pop(), dpi)
-    width = scale.shape[1]
+    count = steps.pop()
+    scale = _compact_scale(count, dpi)
+    if width is not None:
+        if width <= 0:
+            raise ValueError("the sheet's width must be over 0")
+        scale = _compact_scale(count, dpi * (width * dpi) / scale.shape[1])
+    across = scale.shape[1]
     heading, gap = round(TEST_HEADING * dpi), round(TEST_GAP * dpi)
 
     def through(image: NDArray[np.uint16], plan: StackPlan | None, film: int) -> NDArray[np.uint16]:
@@ -210,7 +217,7 @@ def stack_test(
 
     row: list[NDArray[np.uint16]] = []
     if photo is not None:
-        each = (width - gap * (len(strips) - 1)) // len(strips)
+        each = (across - gap * (len(strips) - 1)) // len(strips)
         tall = round(photo.shape[0] * each / photo.shape[1])
         row = [_resized(photo, tall, each)] * len(strips)
     sheets = []
@@ -218,14 +225,15 @@ def stack_test(
         parts = []
         for title, plan in strips:
             # The headings are inked on every film, so they print as paper white.
-            head = _heading(title, heading, width, dpi)
-            parts += [head, through(scale, plan, film), np.zeros((gap, width), dtype=np.uint16)]
+            head = _heading(title, heading, across, dpi)
+            parts += [head, through(scale, plan, film), np.zeros((gap, across), dtype=np.uint16)]
         if row:
-            foot = np.zeros((row[0].shape[0], width), dtype=np.uint16)
-            for k, (_, plan) in enumerate(strips):
-                left = k * (row[k].shape[1] + gap)
-                foot[:, left : left + row[k].shape[1]] = through(row[k], plan, film)
-            parts += [foot, np.zeros((gap, width), dtype=np.uint16)]
+            foot = np.zeros((heading + row[0].shape[0], across), dtype=np.uint16)
+            for k, (title, plan) in enumerate(strips):
+                cell = slice(k * (row[k].shape[1] + gap), k * (row[k].shape[1] + gap) + each)
+                foot[:heading, cell] = _heading(title.split(":")[0], heading, each, dpi)
+                foot[heading:, cell] = through(row[k], plan, film)
+            parts += [foot, np.zeros((gap, across), dtype=np.uint16)]
         sheets.append(np.concatenate(parts, axis=0))
     return sheets
 

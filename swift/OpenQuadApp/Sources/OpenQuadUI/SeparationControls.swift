@@ -118,8 +118,8 @@ struct SeparationControls: View {
         Text(model.session.registration
              ? "Print each negative, then stack them, printed sides facing the same way, negative 1 next to the tissue. "
                 + "They are lined up when "
-                + "the black targets fill the clear ones and no light comes through."
-             : "Turn on registration marks to line the negatives up: clear targets on the first, black on the others.")
+                + "light shines through every cut-out target, sharp and whole."
+             : "Turn on registration marks to line the negatives up: they cut a clear target in the middle of each side.")
             .font(.caption)
             .foregroundStyle(model.session.registration ? Color.secondary : Color.orange)
     }

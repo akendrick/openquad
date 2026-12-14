@@ -356,12 +356,11 @@ public struct PrintSession: Sendable {
     func negativeSettings(_ layer: Int?) -> NegativeSettings {
         let separated = self.separated && layer != nil
         let colour = separated ? layerProcess(layer!)?.colour ?? negativeColour : negativeColour
-        // A stack's targets are clear on the first film and black on the rest: lined up, the black
-        // ones fill the clear ones and no light comes through.
-        let clearTargets = separated && (stack == nil || layer == 0)
+        // Targets are clear on every film: coats line up on the first one's print, and a stack is
+        // lined up when the light comes through its targets whole.
         return NegativeSettings(colour: colour, mirror: mirror, safeEdge: safeEdge, front: front, outline: outline,
                                 guide: guide, registration: registration, label: separated ? layer! + 1 : 0,
-                                clearTargets: clearTargets)
+                                clearTargets: separated)
     }
 
     // MARK: size

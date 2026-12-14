@@ -247,8 +247,9 @@ public struct GuideView: View {
                         + "lightest tone, where a negative is thickest. The diagram shows how the negatives add up."),
                     ("Print them", "Turn on registration marks. Choose each negative under Show and print, and print it at "
                         + "100% with the same settings."),
-                    ("Sandwich them", "Printed sides facing the same way, negative 1 next to the tissue. Line up the "
-                        + "targets until the black ones fill the clear ones, then tape the edges."),
+                    ("Sandwich them", "Printed sides facing the same way, negative 1 next to the tissue. Over a "
+                        + "light, line up the cut-out targets on all four sides until each shines through sharp and "
+                        + "whole, then tape the edges."),
                     ("Calibrate the stack", "Use Chart as Photo, print every negative of it, sandwich, make one print, then "
                         + "Read Chart Scan…. The stack curve evens out the tones."),
                 ]),

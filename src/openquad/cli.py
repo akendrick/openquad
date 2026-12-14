@@ -312,6 +312,9 @@ def build_parser() -> argparse.ArgumentParser:
                           "duplicates, boost and split)")
     stk.add_argument("--negatives", type=int, default=2, metavar="N",
                      help="films for duplicates, boost and split (default 2)")
+    stk.add_argument("--no-single", action="store_true", help="leave the single negative out")
+    stk.add_argument("--width", type=float, metavar="INCHES",
+                     help="make the sheet this wide, safe edge included (default about 7)")
     stk.add_argument("--blend", type=float, default=2.0, metavar="STEPS",
                      help="how many steps a negative's ends are rounded off over (default 2)")
     stk.add_argument("--photo", type=Path, help="also print this photo small through each stack")
@@ -881,14 +884,17 @@ def _stack(text: str, count: int, steps: int, blend: float) -> StackPlan:
 def _stack_test(args: argparse.Namespace) -> None:
     process = load_process(args.process) if args.process else None
     colour = process.colour if process else args.colour
-    strips: list[tuple[str, StackPlan | None]] = [("A  single negative", None)]
+    strips: list[tuple[str, StackPlan | None]] = []
+    if not args.no_single:
+        strips.append(("A  single negative", None))
     for k, text in enumerate(args.stack or ARRANGEMENTS):
         blend = 0.0 if text == "duplicates" else args.blend
         plan = _stack(text, args.negatives, DEFAULT_STEPS, blend)
         name = f"{text}: " if text in ARRANGEMENTS else ""
         strips.append((f"{'BCDEFGH'[k]}  {name}{plan.describe()}", plan))
     photo = load_photo(args.photo).pixels if args.photo else None
-    films = stack_test(strips, args.dpi, photo)
+    # Both safe edges come out of the width.
+    films = stack_test(strips, args.dpi, photo, args.width - 0.5 if args.width else None)
     for k, image in enumerate(films):
         # Each film names itself at its own place along the foot, clear of the others'.
         label = f"Stack test, film {k + 1} of {len(films)}, {colour}"
@@ -900,7 +906,7 @@ def _stack_test(args: argparse.Namespace) -> None:
         pixels[top : top + foot.shape[0]] = foot
         settings = NegativeSettings(
             colour=colour, mirror=args.mirror, safe_edge=0.25, registration=True, label=k + 1,
-            clear_targets=k == 0,
+            clear_targets=True,
         )  # fmt: skip
         negative = make_negative(process.apply(pixels) if process else pixels, settings, args.dpi)
         path = args.output.with_name(f"{args.output.stem}-{k + 1}of{len(films)}.tif")

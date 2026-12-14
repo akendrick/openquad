@@ -112,9 +112,12 @@ def test_session_makes_the_films_in_register(tmp_path: Path) -> None:
     assert s.negative_count == 2 and s.separated
     films = [s.render_layer(s._photo().pixels, k) for k in range(2)]
     assert all(f.shape == single.shape for f in films)
-    # Clear targets on the first film, black in the same places on the second.
-    clear = (films[0] == MAX_VALUE).all(-1) & (films[1] == 0).all(-1)
-    assert clear.sum() > 50
+    # The targets are cut clear in the same places on both films.
+    band = round(0.25 * s.ppi) if s.ppi else 25
+    for film in films:
+        edge = film[: band - 4, film.shape[1] // 2 - 12 : film.shape[1] // 2 + 12]
+        assert (edge == MAX_VALUE).all(-1).sum() > 20
+        assert not (edge == 0).all(-1).any()
     s.set_layer(1)
     lines = s.summary()
     assert "Stack: 2 negatives: steps 0-30, 0-15 (of 30), blend 2 steps" in lines
@@ -183,3 +186,9 @@ def test_stack_test_compares_on_one_sheet(
     sheets = [tifffile.imread(tmp_path / f"stack-{k}of2.tif") for k in (1, 2)]
     assert sheets[0].shape == sheets[1].shape
     assert sheets[0].shape[1] / 150 <= 7.5 and sheets[0].shape[0] / 150 <= 10
+    # Two stacks alone, larger, keeping their letters.
+    larger = [*command, "--no-single", "--width", "8.66", "--stack", "duplicates"]
+    assert main([*larger, "--stack", "boost"]) == 0
+    printed = capsys.readouterr().out
+    assert "A  single" not in printed and "B  duplicates" in printed and "C  boost" in printed
+    assert abs(tifffile.imread(tmp_path / "stack-1of2.tif").shape[1] / 150 - 8.66) < 0.05

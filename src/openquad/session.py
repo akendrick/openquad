@@ -389,9 +389,9 @@ class PrintSession:
             registration=self.registration,
             front=self.front,
             label=layer + 1 if separated and layer is not None else 0,
-            # A stack's targets are clear on the first film and black on the rest: lined up,
-            # the black ones fill the clear ones and no light comes through.
-            clear_targets=separated and (self.stack is None or layer == 0),
+            # Clear on every film: coats line up on the first one's print, and a stack is lined
+            # up when the light comes through its targets whole.
+            clear_targets=separated,
         )
 
     def set_paper(self, paper: str) -> None:

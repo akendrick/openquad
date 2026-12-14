@@ -331,14 +331,16 @@ in its own colour on the photo, and a saved setup keeps the whole separation wit
 single exposure, so their densities add up where one film can't hold enough ink. Each has its
 own range on the step scale, from full density to clear film, and a strength if it should hold
 back. `duplicates` double every tone, `boost` adds a second negative to the lightest tones only,
-and `split` gives each its own part of the scale. Registration targets are clear on the first
-negative and black on the others, so they go dark when the stack is lined up:
+and `split` gives each its own part of the scale. The registration targets are cut clear in
+every negative: the stack is lined up when light shines through all four whole:
 
 ```bash
 openquad negative photo.tif -o neg.tif --process carbon.oqproc --registration --stack boost
 openquad negative photo.tif -o neg.tif --registration --stack 0-30,0-12@80 --overlap 2
 openquad stack-test -o test.tif --process carbon.oqproc --photo photo.tif
 #    -> test-1of2.tif, test-2of2.tif: a single negative beside each kind of stack, on one sheet
+openquad stack-test -o big.tif --stack duplicates --stack boost --no-single --width 8.66 --photo photo.tif
+#    -> only those two, larger
 ```
 
 In the app it is Separations, Split by: Stacked. Calibrate the stack as one negative with the
