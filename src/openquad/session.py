@@ -24,7 +24,13 @@ from openquad.composite import DEFAULT_PRESET, PRESETS, composite
 from openquad.greybalance import Calibration, load_calibration
 from openquad.imageio import save_rgb, srgb_profile
 from openquad.marks import PRINT_BORDER, add_print_marks
-from openquad.negative import NEGATIVE_COLOURS, NegativeSettings, make_negative, negative_ppi
+from openquad.negative import (
+    NEGATIVE_COLOURS,
+    FrontMark,
+    NegativeSettings,
+    make_negative,
+    negative_ppi,
+)
 from openquad.paper import (
     DEFAULT_MARGIN,
     PAPER_SIZES,
@@ -89,6 +95,7 @@ class PrintSession:
     # Darkroom marks in black: in a negative's safe edge, or a white border round a print.
     guide: bool = False  # a guide line round the image
     registration: bool = False  # crosshair targets and corner crop marks
+    front: FrontMark = field(default_factory=FrontMark)  # the front indication mark
     # Step wedges beside the print on `wedge_side`, `wedge_gap` inches away: the grey wedge
     # (through the same toning, calibration or process curve as the photo; `wedge_steps`
     # steps, `wedge_width` inches wide, a strip or in the calibration target's style, its
@@ -364,6 +371,7 @@ class PrintSession:
             outline=self.outline,
             guide=self.guide,
             registration=self.registration,
+            front=self.front,
             label=layer + 1 if separated and layer is not None else 0,
             clear_targets=separated,
         )

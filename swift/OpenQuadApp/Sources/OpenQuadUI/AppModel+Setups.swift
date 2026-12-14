@@ -41,7 +41,7 @@ extension AppModel {
             let curve = setupLibrary.processURL(setup)?.resolvingSymlinksInPath()
             return setup.colour == session.negativeColour && setup.mirror == session.mirror
                 && abs(setup.safeEdge - session.safeEdge) < 1e-9 && abs(setup.outline - session.outline) < 1e-9
-                && setup.guide == session.guide && setup.registration == session.registration
+                && setup.guide == session.guide && setup.registration == session.registration && setup.front == session.front
                 && curve == session.processPath?.resolvingSymlinksInPath()
                 && setup.printer == session.printer && setup.paper == session.paper
                 && (session.printer == nil || setup.printerOptions == session.printerOptions)
@@ -92,6 +92,7 @@ extension AppModel {
         session.mirror = setup.mirror
         session.guide = setup.guide
         session.registration = setup.registration
+        setFrontMark(setup.front)
         setSafeEdge(setup.safeEdge)
         if setup.outline > 0 { outlineSize = setup.outline }
         setOutline(setup.outline > 0)
@@ -134,7 +135,7 @@ extension AppModel {
         attempt {
             let setup = NegativeSetup(name: name, colour: session.negativeColour, mirror: session.mirror,
                                       safeEdge: session.safeEdge, outline: session.outline, guide: session.guide,
-                                      registration: session.registration, printer: session.printer,
+                                      registration: session.registration, front: session.front, printer: session.printer,
                                       printerOptions: session.printer == nil ? [:] : session.printerOptions, paper: session.paper,
                                       separation: currentSeparation)
             let separated = session.separated || separationKind == .colours

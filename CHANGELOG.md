@@ -7,6 +7,14 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Negatives: a **Front Indication Mark** menu under Registration and step wedges. The F can go
+  in any corner of the safe edge; cut clear (it prints), in black ink (it shows on the film
+  under a red safelight), or both: a black mark inside a clear square, circle or triangle. A
+  double front indicator puts an F top left cut clear and one bottom left in black, and a custom
+  indicator uses up to two characters you type or paste, emoji too (drawn as silhouettes). The
+  mark is remembered and kept in saved negative setups. `openquad negative` takes
+  `--front-corner`, `--front-colour`, `--front-shape`, `--double-front` and `--front-text`
+  (custom text is drawn with the fonts Pillow finds, so it can differ a little from the app's).
 - Colour calibration, phase 5: Python parity. The PySide6 window gets **Print in colour** and a
   **Colour profile** picker (macOS's driver profile, or this printer's OpenQuad profiles from
   the runs in its calibrations folder, matched to the printer and paper and remembered); through

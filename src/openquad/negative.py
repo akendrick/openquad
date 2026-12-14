@@ -2,9 +2,11 @@
 
 A negative is the photo inverted (light tones get the most ink, so they block
 the most UV), optionally mirrored, printed in black or a UV-blocking colour,
-inside an opaque safe edge. An orientation mark ("F") is cut out of the safe
-edge: it lets light through, so it shows up in the contact print and tells you
-whether the mirror setting was right (it reads correctly when it is).
+inside an opaque safe edge. A front indication mark ("F", or up to two characters
+of the owner's choosing) goes in a corner of the safe edge: cut clear, it lets light
+through, so it shows up in the contact print and tells you whether the mirror setting
+was right (it reads correctly when it is); in black ink it shows on the film under a
+red safelight; both: a clear shape with the mark in black inside it.
 
 Values here are encoded sRGB 16-bit RGB sent to the printer's normal driver
 (the composite path). Process calibration (step 3) will reshape tones first.
@@ -12,7 +14,9 @@ Values here are encoded sRGB 16-bit RGB sent to the printer's normal driver
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+import unicodedata
+from dataclasses import dataclass, field
+from functools import lru_cache
 
 import numpy as np
 from numpy.typing import NDArray
@@ -78,12 +82,72 @@ DIGIT_GLYPHS = {
 }
 
 
+# The front indication mark: which mark, in which corner of the safe edge, in what.
+# double: an F top left cut clear and one bottom left in black.
+FRONT_KINDS: tuple[str, ...] = ("f", "double", "custom")
+FRONT_CORNERS: tuple[str, ...] = ("top-left", "top-right", "bottom-left", "bottom-right")
+# white: cut clear; black: black ink; both: in black inside a clear shape.
+FRONT_COLOURS: tuple[str, ...] = ("white", "black", "both")
+FRONT_SHAPES: tuple[str, ...] = ("square", "circle", "triangle")
+FRONT_TEXT_MAX = 2  # characters (as people count them: an emoji is one)
+
+
+def character_count(text: str) -> int:
+    """Characters as people count them: combining marks, variation selectors, skin tones
+    and the joiners inside an emoji don't count, and a flag's two letters count as one."""
+    count, joined, regional = 0, False, 0
+    for ch in text:
+        code = ord(ch)
+        if ch == "\u200d":
+            joined = True
+            continue
+        extending = (unicodedata.combining(ch) or 0xFE00 <= code <= 0xFE0F
+                     or 0x1F3FB <= code <= 0x1F3FF or 0xE0020 <= code <= 0xE007F)  # fmt: skip
+        if 0x1F1E6 <= code <= 0x1F1FF:  # regional indicators pair into flags
+            regional += 1
+            extending = regional % 2 == 0
+        else:
+            regional = 0
+        if not extending and not joined:
+            count += 1
+        joined = False
+    return count
+
+
+@dataclass(frozen=True)
+class FrontMark:
+    """The front indication mark in a corner of the safe edge."""
+
+    kind: str = "f"
+    corner: str = "top-left"
+    colour: str = "white"
+    shape: str = "square"  # the clear shape behind the mark, with colour "both"
+    text: str = ""  # the custom mark (kind "custom"): 1-2 characters, emoji too
+
+    def __post_init__(self) -> None:
+        for value, allowed, what in (
+            (self.kind, FRONT_KINDS, "front mark"), (self.corner, FRONT_CORNERS, "corner"),
+            (self.colour, FRONT_COLOURS, "front mark colour"), (self.shape, FRONT_SHAPES, "shape"),
+        ):  # fmt: skip
+            if value not in allowed:
+                raise ValueError(f"unknown {what} {value!r}; choose from {', '.join(allowed)}")
+        if self.kind == "custom" and not 1 <= character_count(self.text.strip()) <= FRONT_TEXT_MAX:
+            raise ValueError(f"a custom front mark is 1-{FRONT_TEXT_MAX} characters")
+
+    def marks(self) -> list[tuple[str, str]]:
+        """(corner, colour) of each mark to draw."""
+        if self.kind == "double":
+            return [("top-left", "white"), ("bottom-left", "black")]
+        return [(self.corner, self.colour)]
+
+
 @dataclass(frozen=True)
 class NegativeSettings:
     colour: str = DEFAULT_COLOUR
     mirror: bool = False
     safe_edge: float = 0.25  # inches of opaque border; 0 for none
-    mark: bool = True  # cut an orientation "F" into the safe edge
+    mark: bool = True  # the front indication mark in the safe edge
+    front: FrontMark = field(default_factory=FrontMark)
     # Inches of black between the safe edge and the photo (0 for none): clear film on the
     # negative, so the deepest black the process gives; a border for light-edged photos.
     outline: float = 0.0
@@ -169,11 +233,7 @@ def add_safe_edge(
                 framed[target_mask(w + 2 * edge, h + 2 * edge, edge, dpi)] = MAX_VALUE
         cell = max(1, edge * 6 // 10 // F_GLYPH.shape[0])
         if settings.mark:
-            glyph = np.kron(F_GLYPH, np.ones((cell, cell), dtype=bool))
-            top = left = (edge - glyph.shape[0]) // 2
-            if glyph.shape[0] < edge and glyph.shape[1] < edge:
-                region = framed[top : top + glyph.shape[0], left : left + glyph.shape[1]]
-                region[glyph] = MAX_VALUE  # clear film: light gets through
+            add_front_mark(framed, edge, cell, settings.front)
         if settings.label:
             glyph = np.kron(DIGIT_GLYPHS[settings.label], np.ones((cell, cell), dtype=bool))
             left = label_left(w + 2 * edge, edge, cell, settings.label)
@@ -185,6 +245,123 @@ def add_safe_edge(
     if settings.mirror:
         image = image[:, ::-1]
     return np.ascontiguousarray(image)
+
+
+def _cells(glyph: NDArray[np.bool_], cell: int) -> NDArray[np.bool_]:
+    result: NDArray[np.bool_] = np.kron(glyph, np.ones((cell, cell), dtype=bool))
+    return result
+
+
+def front_shape(shape: str, size: int) -> NDArray[np.bool_]:
+    """A size x size mask of the clear shape behind a mark: a square, a circle, or a
+    triangle standing on its base."""
+    centre = (np.arange(size) + 0.5) - size / 2
+    if shape == "circle":
+        inside: NDArray[np.bool_] = (
+            centre[np.newaxis, :] ** 2 + centre[:, np.newaxis] ** 2 <= (size / 2) ** 2
+        )
+        return inside
+    if shape == "triangle":
+        rows = (np.arange(size) + 0.5)[:, np.newaxis]
+        inside = np.abs(centre[np.newaxis, :]) <= rows / 2
+        return inside
+    return np.ones((size, size), dtype=bool)
+
+
+def front_glyph(front: FrontMark, cell: int, room: tuple[int, int]) -> NDArray[np.bool_]:
+    """The mark itself at `cell` pixels a cell: the F, or the custom text fitted within
+    `room` (height, width) pixels."""
+    if front.kind != "custom":
+        return _cells(F_GLYPH, cell)
+    return text_mask(front.text.strip(), *room)
+
+
+def add_front_mark(framed: NDArray[np.uint16], edge: int, cell: int, front: FrontMark) -> None:
+    """Draw the front indication mark(s) into the safe edge of `framed`, in place. A mark
+    is centred across the safe edge in its corner; one that doesn't fit is left out."""
+    height, width = framed.shape[:2]
+    for corner, colour in front.marks():
+        if colour == "both":  # a clear shape, the mark in black inside it
+            size = 9 * cell
+            inner = max(1, cell * 2 // 3) if front.shape == "triangle" else cell
+            glyph = front_glyph(front, inner, (7 * inner, 7 * inner))
+            box = front_shape(front.shape, size)
+            if front.shape == "triangle":  # low in the triangle, where it is widest
+                top = size - glyph.shape[0] - max(1, cell // 2)
+            else:
+                top = (size - glyph.shape[0]) // 2
+            drawn = np.zeros((size, size), dtype=np.uint8)  # 0 untouched, 1 clear, 2 black
+            drawn[box] = 1
+            left = (size - glyph.shape[1]) // 2
+            if top < 0 or left < 0:
+                continue
+            drawn[top : top + glyph.shape[0], left : left + glyph.shape[1]][glyph] = 2
+        else:
+            glyph = front_glyph(front, cell, (7 * cell, 12 * cell))
+            drawn = np.where(glyph, 1 if colour == "white" else 2, 0).astype(np.uint8)
+        h, w = drawn.shape
+        offset = (edge - h) // 2
+        too_wide = w >= edge if front.kind != "custom" else w + offset >= min(width, height) // 2
+        if h >= edge or too_wide:
+            continue
+        top = offset if corner.startswith("top") else height - offset - h
+        left = offset if corner.endswith("left") else width - offset - w
+        region = framed[top : top + h, left : left + w]
+        region[drawn == 1] = MAX_VALUE  # clear film: light gets through
+        region[drawn == 2] = 0  # black ink
+
+
+_TEXT_FONTS = ("/System/Library/Fonts/HelveticaNeue.ttc", "/System/Library/Fonts/Helvetica.ttc",
+               "DejaVuSans-Bold.ttf", "DejaVuSans.ttf")  # fmt: skip
+_EMOJI_FONT = "/System/Library/Fonts/Apple Color Emoji.ttc"
+
+
+def _is_emoji(text: str) -> bool:
+    return any(ord(ch) >= 0x2190 and unicodedata.category(ch) == "So" for ch in text)
+
+
+@lru_cache(maxsize=64)
+def _rendered(text: str) -> NDArray[np.float64]:
+    """The text drawn large, as coverage 0-1, cropped to its ink."""
+    from PIL import Image, ImageDraw, ImageFont
+
+    font: ImageFont.FreeTypeFont | ImageFont.ImageFont | None = None
+    colour = False
+    if _is_emoji(text):
+        try:
+            font, colour = ImageFont.truetype(_EMOJI_FONT, 160), True
+        except OSError:
+            font = None
+    if font is None:
+        for path in _TEXT_FONTS:
+            try:
+                font = ImageFont.truetype(path, 200, index=1 if path.endswith(".ttc") else 0)
+                break
+            except OSError:
+                continue
+    if font is None:
+        font = ImageFont.load_default(200)
+    image = Image.new("RGBA", (800, 400), (0, 0, 0, 0))
+    ImageDraw.Draw(image).text((40, 40), text, font=font, fill=(0, 0, 0, 255),
+                               embedded_color=colour)  # fmt: skip
+    alpha = np.asarray(image.getchannel("A"), dtype=np.float64) / 255
+    rows, cols = np.flatnonzero(alpha.max(axis=1) > 0.5), np.flatnonzero(alpha.max(axis=0) > 0.5)
+    if not len(rows):
+        raise ValueError(f"no font here can draw {text!r}")
+    return alpha[rows[0] : rows[-1] + 1, cols[0] : cols[-1] + 1]
+
+
+def text_mask(text: str, height: int, width: int) -> NDArray[np.bool_]:
+    """`text` (a custom front mark) as a mask fitted within height x width pixels, its
+    shape kept; emoji become their silhouettes."""
+    from PIL import Image
+
+    ink = _rendered(text)
+    scale = min(height / ink.shape[0], width / ink.shape[1])
+    size = (max(1, round(ink.shape[1] * scale)), max(1, round(ink.shape[0] * scale)))
+    small = Image.fromarray((ink * 255).astype(np.uint8)).resize(size, Image.Resampling.LANCZOS)
+    mask: NDArray[np.bool_] = np.asarray(small) >= 128
+    return mask
 
 
 def label_left(width: int, edge: int, cell: int, label: int) -> int | None:

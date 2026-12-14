@@ -173,6 +173,7 @@ public final class AppModel {
             try? session.setWedgeBackground(wedge.background)
         }
         session.marksInFit = role == .negative ? settings.negativeMarksInFit : settings.marksInFit
+        session.front = settings.frontMark
         if let size = settings.maxSize, size.count == 2 { session.maxSize = (size[0], size[1]) }
         session.units = settings.units
     }
@@ -445,6 +446,13 @@ public final class AppModel {
     /// Crosshair targets and corner crop marks, for lining the sheet up in the darkroom.
     public func setRegistration(_ on: Bool) {
         session.registration = on
+        refreshPreview()
+    }
+
+    /// The negative's front indication mark (remembered).
+    public func setFrontMark(_ mark: FrontMark) {
+        session.front = mark
+        saveSettings { $0.frontMark = mark }
         refreshPreview()
     }
 

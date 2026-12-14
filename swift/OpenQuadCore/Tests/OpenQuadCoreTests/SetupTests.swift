@@ -103,6 +103,44 @@ struct SetupTests {
         }
     }
 
+    @Test func keepsTheFrontMark() throws {
+        let folder = try temporaryFolder()
+        let library = SetupLibrary(folder: folder.appendingPathComponent("setups"))
+        let front = FrontMark(kind: "custom", corner: "bottom-right", colour: "both", shape: "triangle", text: "🦐K")
+        let saved = try library.save(NegativeSetup(name: "Marked", colour: "green", front: front), process: nil)
+        #expect(try #require(library.all().first).front == front && saved.front == front)
+        let plain = try library.save(NegativeSetup(name: "Plain", colour: "green"), process: nil)
+        #expect(!String(decoding: try plain.encode(), as: UTF8.self).contains("front_mark"))  // as before front marks
+        // Unknown values fall back; custom text keeps at most two characters.
+        let odd = try JSONDecoder().decode(FrontMark.self, from: Data(#"{"kind":"x","corner":"middle","text":"ABC"}"#.utf8))
+        #expect(odd == FrontMark(text: "AB"))
+        var settings = AppSettings()
+        settings.frontMark = front
+        let url = folder.appendingPathComponent("settings.json")
+        try settings.save(url)
+        #expect(AppSettings.load(url).frontMark == front)
+    }
+
+    @Test func customFrontMarksAreDrawnInTheirCorner() throws {
+        let photo = [UInt16](repeating: 40000, count: 60 * 60)
+        let bare = NegativeSettings(colour: "green", safeEdge: 0.5, mark: false)
+        let plain = Negative.make(photo, width: 60, height: 60, settings: bare, dpi: 100)
+        for (text, colour) in [("AK", "white"), ("🦐", "black"), ("👍🏽", "both")] {
+            let front = FrontMark(kind: "custom", corner: "top-right", colour: colour, text: text)
+            let got = Negative.make(photo, width: 60, height: 60,
+                                    settings: NegativeSettings(colour: "green", safeEdge: 0.5, front: front), dpi: 100)
+            var changed = [(Int, Int)]()
+            for y in 0..<got.height {
+                for x in 0..<got.width where got.pixels[(y * got.width + x) * 3] != plain.pixels[(y * got.width + x) * 3] {
+                    changed.append((x, y))
+                }
+            }
+            #expect(changed.count > 40, "\(text)")
+            #expect(changed.allSatisfy { $0.1 < 50 && $0.0 >= got.width / 2 }, "\(text) in the top right")
+        }
+        #expect(FrontMark(kind: "custom", text: "  ").customText == nil)  // nothing typed: the F
+    }
+
     @Test func badSetupsAreRefused() throws {
         let library = SetupLibrary(folder: try temporaryFolder())
         #expect(throws: FileFormatError.self) { try library.save(NegativeSetup(name: " ", colour: "green"), process: nil) }

@@ -62,6 +62,8 @@ public struct PrintSession: Sendable {
     /// Darkroom marks in black: in a negative's safe edge, or a white border round a print.
     public var guide = false  // a guide line round the image
     public var registration = false  // crosshair targets and corner crop marks
+    /// The front indication mark in a corner of a negative's safe edge.
+    public var front = FrontMark()
     /// Step wedges beside the print on `wedgeSide`: the 31-step grey wedge (through the same
     /// toning, calibration or process curve as the photo), and for a colour print a colour
     /// gamut wedge. Joined to the print (on a negative, inside its safe edge with no clear film
@@ -344,8 +346,8 @@ public struct PrintSession: Sendable {
     func negativeSettings(_ layer: Int?) -> NegativeSettings {
         let separated = self.separated && layer != nil
         let colour = separated ? layerProcess(layer!)?.colour ?? negativeColour : negativeColour
-        return NegativeSettings(colour: colour, mirror: mirror, safeEdge: safeEdge, outline: outline, guide: guide,
-                                registration: registration, label: separated ? layer! + 1 : 0, clearTargets: separated)
+        return NegativeSettings(colour: colour, mirror: mirror, safeEdge: safeEdge, front: front, outline: outline,
+                                guide: guide, registration: registration, label: separated ? layer! + 1 : 0, clearTargets: separated)
     }
 
     // MARK: size
@@ -817,6 +819,8 @@ public struct AppSettings: Sendable, Equatable {
     /// Whether each tab fits the marks' border within the printable area with the photo.
     public var marksInFit = true
     public var negativeMarksInFit = true
+    /// The negative's front indication mark.
+    public var frontMark = FrontMark()
 
     public init() {}
 
@@ -863,6 +867,7 @@ public struct AppSettings: Sendable, Equatable {
         settings.negativeMarksInFit = object["negative_marks_in_fit"] as? Bool != false
         settings.landscape = object["landscape"] as? Bool == true
         settings.negativeLandscape = object["negative_landscape"] as? Bool == true
+        settings.frontMark = FrontMark(json: object["front_mark"])
         return settings
     }
 
@@ -878,7 +883,7 @@ public struct AppSettings: Sendable, Equatable {
             "colour_profile": colourProfile ?? NSNull(),
             "printer_options": printerOptions, "negative_printer_options": negativePrinterOptions,
             "print_wedge": printWedge?.json ?? NSNull(), "negative_wedge": negativeWedge?.json ?? NSNull(),
-            "marks_in_fit": marksInFit, "negative_marks_in_fit": negativeMarksInFit,
+            "marks_in_fit": marksInFit, "negative_marks_in_fit": negativeMarksInFit, "front_mark": frontMark.json,
             "landscape": landscape, "negative_landscape": negativeLandscape,
         ]
         var data = try JSONSerialization.data(withJSONObject: object, options: [.prettyPrinted, .sortedKeys])
