@@ -15,3 +15,30 @@ curve is the uncalibrated v0 (straight). The films aren't kept here: they carry 
   film the owner loaded (brand not recorded).
 - Contact print: not made yet. To record: exposure, light steps separated from paper white in
   A-D, any bend near step 15 in C and D, and which photo is sharpest.
+
+## First contact print (2026-12-14)
+
+`strips-wet-phone-photo.jpg`: phone photo of the print while still wet, cropped to the strips.
+Uneven light and glare (worst at the dark end of C), so L\* is approximate and only good for
+comparing strips. Measured by step, median of each patch; exposure and film brand not recorded.
+
+| Strip | L\* at step 0 | White until | Still separating at | L\* at step 15 |
+| --- | --- | --- | --- | --- |
+| A single | 80 (border: 92-96) | never reaches paper white | ~23 | 35 |
+| B duplicates | 93 | step 8 | ~28 | 48 |
+| C boost | 90 | step 5 | ~17 (glare beyond) | 30 |
+| D split | 93 | step 15 | ~29 | 94 |
+
+**The owner picked B (duplicates) as the best range, and the readings agree:** it reaches paper
+white and separates about 20 steps after it, against 12 for C and 14 for D. A separates more
+steps but never gets to white.
+
+- One orange film doesn't hold back enough light at this exposure; two do.
+- Blocking falls off steeply as ink drops from full (A loses about 30 L\* by step 6), so C ran
+  out of density in the light mid-tones. The highlight boost stops adding ink too early.
+- B blocks more than needed in steps 0-8: those tones are all white until a stack curve spreads
+  them out.
+- Film 2 alone (D, step 15, one film's full ink) reads 94; film 1 alone (A, step 0) reads 80 for
+  the same ink. Unexplained: the two films may hold different ink, or exposure was uneven.
+
+Not settled: sharpness, and the L\* figures themselves, which need a scan of the dry print.
