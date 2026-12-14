@@ -42,3 +42,11 @@ steps but never gets to white.
   the same ink. Unexplained: the two films may hold different ink, or exposure was uneven.
 
 Not settled: sharpness, and the L\* figures themselves, which need a scan of the dry print.
+
+## Calibrating the duplicates
+
+- 2026-12-14 15:11: the process chart as two duplicate films, orange through the v0 curve, printed
+  on the ET-2900, jobs 3201 (film 1) and 3202 (film 2), same settings as the stack test. Made from
+  `openquad target --kind chart-photo`, then `openquad negative --stack duplicates --registration`,
+  with a label added in the safe edge ("OpenQuad stack chart, 2 duplicates, ... p1").
+- Contact print: not made yet. Use the stack test's exposure, then read the scan into a stack curve.
