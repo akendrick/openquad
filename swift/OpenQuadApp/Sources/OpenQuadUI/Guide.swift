@@ -236,6 +236,23 @@ public struct GuideView: View {
                         + "line up."),
                 ]),
             Walkthrough(
+                title: "Stack negatives for more density",
+                summary: "Two or more negatives of one photo, sandwiched for one exposure.",
+                steps: [
+                    ("Open Separations", "Choose Split by: Stacked, and the number of negatives."),
+                    ("Choose an arrangement", "Duplicates double the density in every tone. Highlight boost adds it only "
+                        + "to the lightest tones, where a single negative falls short. Split the scale gives each "
+                        + "negative its own part of the tones."),
+                    ("Set where each prints", "Full density at and Clear film from are steps on the tone scale: 0 is the "
+                        + "lightest tone, where a negative is thickest. The diagram shows how the negatives add up."),
+                    ("Print them", "Turn on registration marks. Choose each negative under Show and print, and print it at "
+                        + "100% with the same settings."),
+                    ("Sandwich them", "Printed sides facing the same way, negative 1 next to the tissue. Line up the "
+                        + "targets until the black ones fill the clear ones, then tape the edges."),
+                    ("Calibrate the stack", "Use Chart as Photo, print every negative of it, sandwich, make one print, then "
+                        + "Read Chart Scan…. The stack curve evens out the tones."),
+                ]),
+            Walkthrough(
                 title: "Add marks and a step wedge",
                 summary: "Find the negative under a safelight, and check the process in every print.",
                 steps: [

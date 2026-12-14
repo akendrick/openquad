@@ -20,7 +20,11 @@ struct SeparationControls: View {
             ForEach(AppModel.SeparationKind.allCases, id: \.self) { Text($0.rawValue).tag($0) }
         }
         .pickerStyle(.segmented)
-        if model.separationKind == .colours { colourRows } else { toneRows }
+        switch model.separationKind {
+        case .tones: toneRows
+        case .colours: colourRows
+        case .stacked: stackRows
+        }
     }
 
     @ViewBuilder private var toneRows: some View {
@@ -60,6 +64,64 @@ struct SeparationControls: View {
                              + "so the coats add up. Print the lightest first: its clear targets and number expose onto the "
                              + "paper, and each later negative is lined up on them.")
         }
+    }
+
+    @ViewBuilder private var stackRows: some View {
+        Text("Negatives of the same photo, sandwiched together for one exposure so their densities add up.")
+            .font(.caption)
+            .foregroundStyle(.secondary)
+        Stepper("Negatives: \(model.stackRanges.count)", value: Binding(
+            get: { model.stackRanges.count }, set: { model.setStackCount($0) }), in: 2...StackPlan.maxNegatives)
+        Picker("Arrangement", selection: Binding(get: { model.stackArrangement }, set: { choice in
+            if let choice { model.setStackArrangement(choice) }
+        })) {
+            Text("Duplicates").tag(StackArrangement?.some(.duplicates))
+            Text("Highlight boost").tag(StackArrangement?.some(.boost))
+            Text("Split the scale").tag(StackArrangement?.some(.split))
+            if model.stackArrangement == nil { Text("Custom").tag(StackArrangement?.none) }
+        }
+        if let plan = model.session.stack {
+            StackDiagram(plan: plan, shown: model.session.layer).frame(height: 110)
+        }
+        ForEach(Array(model.stackRanges.enumerated()), id: \.offset) { index, range in
+            let ink = CoatsPreview.inks[index % CoatsPreview.inks.count]
+            VStack(alignment: .leading, spacing: 6) {
+                Label {
+                    Text("Negative \(index + 1)").bold()
+                } icon: {
+                    Image(systemName: "square.fill").foregroundStyle(Color(.sRGB, red: ink.0, green: ink.1, blue: ink.2))
+                }
+                Stepper("Full density at step \(range.full)", value: Binding(
+                    get: { range.full }, set: { model.setStackRange(index, full: $0) }), in: 0...(range.clear - 1))
+                Stepper("Clear film from step \(range.clear)", value: Binding(
+                    get: { range.clear }, set: { model.setStackRange(index, clear: $0) }), in: (range.full + 1)...model.stackSteps)
+                Stepper("Strength: \(range.strength)%", value: Binding(
+                    get: { range.strength }, set: { model.setStackRange(index, strength: $0) }), in: 5...100, step: 5)
+            }
+        }
+        Stepper("Blend: \(String(format: "%g", model.stackBlend)) step\(model.stackBlend == 1 ? "" : "s")", value: Binding(
+            get: { model.stackBlend }, set: { model.setStackBlend($0) }), in: 0...Double(model.stackSteps), step: 0.5)
+            .help("Rounds off where a negative starts and stops, so its end doesn't show as a line in the tones")
+        Stepper("Step scale: \(model.stackSteps) steps", value: Binding(
+            get: { model.stackSteps }, set: { model.setStackSteps($0) }), in: StackPlan.maxNegatives...101)
+        Text("Step 0 is the photo's lightest tone, where the negatives are thickest; step \(model.stackSteps) is black, clear film.")
+            .font(.caption)
+            .foregroundStyle(.secondary)
+        layerPicker
+        curveRow
+        coatsRows
+        HStack {
+            Button("Use Step Test as Photo") { model.openStepTest() }
+                .help("Numbered steps 0-\(model.stackSteps) over a continuous gradient, to see what the stack does to each tone")
+            saveAllButton
+        }
+        Text(model.session.registration
+             ? "Print each negative, then stack them, printed sides facing the same way, negative 1 next to the tissue. "
+                + "They are lined up when "
+                + "the black targets fill the clear ones and no light comes through."
+             : "Turn on registration marks to line the negatives up: clear targets on the first, black on the others.")
+            .font(.caption)
+            .foregroundStyle(model.session.registration ? Color.secondary : Color.orange)
     }
 
     @ViewBuilder private var colourRows: some View {
@@ -136,7 +198,8 @@ struct SeparationControls: View {
     /// scan it, read it.
     @ViewBuilder private var coatsRows: some View {
         let path = model.session.coatsCurvePath
-        LabeledContent("Coats curve") {
+        let stacked = model.separationKind == .stacked
+        LabeledContent(stacked ? "Stack curve" : "Coats curve") {
             HStack {
                 Text(path?.lastPathComponent ?? "none").foregroundStyle(path == nil ? .secondary : .primary)
                 CurveMenu(model: model) { model.setCoatsCurve($0) }
@@ -150,7 +213,10 @@ struct SeparationControls: View {
             }
             .disabled(model.busy)
         }
-        Text("Calibrate the coats together: print the chart through every negative onto one sheet, coat by coat, "
+        Text(stacked
+             ? "Calibrate the stack as one negative: print the chart through every negative, sandwich them, make one print, "
+                + "scan it and read it. Read a second print to check (each reading builds on the curve in use)."
+             : "Calibrate the coats together: print the chart through every negative onto one sheet, coat by coat, "
              + "scan the finished print and read it. The coats curve evens out how the coats add up; "
              + "read a second print to check (each reading builds on the curve in use).")
             .font(.caption)
@@ -243,6 +309,47 @@ struct BandDiagram: View {
         }
         .accessibilityLabel("Tone bands: \(splits.count + 1) negatives split at steps "
                             + splits.map(String.init).joined(separator: ", ") + " of \(steps)")
+    }
+}
+
+/// The stack's density across the tones, light to dark: each negative's share piled on the last,
+/// in films of full ink, with the shown negative picked out.
+struct StackDiagram: View {
+    let plan: StackPlan
+    let shown: Int
+
+    var body: some View {
+        Canvas { context, size in
+            let foot = 14.0, height = size.height - foot, films = Double(plan.count)
+            let columns = max(2, Int(size.width / 2))
+            var base = [Double](repeating: 0, count: columns + 1)
+            let x = { (i: Int) in size.width * Double(i) / Double(columns) }
+            let y = { (ink: Double) in height * (1 - ink / films) }
+            for k in 0..<plan.count {
+                let top = (0...columns).map { base[$0] + plan.ink(k, at: Double($0) / Double(columns)) }
+                var area = Path()
+                area.move(to: CGPoint(x: 0, y: y(base[0])))
+                for i in 0...columns { area.addLine(to: CGPoint(x: x(i), y: y(top[i]))) }
+                for i in (0...columns).reversed() { area.addLine(to: CGPoint(x: x(i), y: y(base[i]))) }
+                area.closeSubpath()
+                let ink = CoatsPreview.inks[k % CoatsPreview.inks.count]
+                context.fill(area, with: .color(Color(.sRGB, red: ink.0, green: ink.1, blue: ink.2).opacity(k == shown ? 1 : 0.45)))
+                base = top
+            }
+            for film in 0..<plan.count {  // one line for each full film
+                var line = Path()
+                line.move(to: CGPoint(x: 0, y: y(Double(film + 1)) + 0.5))
+                line.addLine(to: CGPoint(x: size.width, y: y(Double(film + 1)) + 0.5))
+                context.stroke(line, with: .color(.secondary.opacity(0.5)), style: StrokeStyle(lineWidth: 0.5, dash: [3, 3]))
+                context.draw(Text("\(film + 1)×").font(.caption2).foregroundStyle(.secondary),
+                             at: CGPoint(x: size.width - 2, y: y(Double(film + 1)) + 2), anchor: .topTrailing)
+            }
+            let scale = CGRect(x: 0, y: height + 3, width: size.width, height: foot - 4)
+            context.fill(Path(scale), with: .linearGradient(Gradient(colors: [.white, .black]), startPoint: .zero,
+                                                            endPoint: CGPoint(x: size.width, y: 0)))
+            context.stroke(Path(scale), with: .color(.secondary), lineWidth: 0.5)
+        }
+        .accessibilityLabel("Density across the tones: \(plan.describe())")
     }
 }
 

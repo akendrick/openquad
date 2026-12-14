@@ -41,6 +41,48 @@ struct SeparationTests {
         #expect(m.session.negativeCount == SeparationPlan.maxNegatives)
     }
 
+    @Test func stacksNegativesOnTheDensityScale() {
+        let m = negativeModel()
+        m.setRegistration(true)
+        m.setSeparationKind(.stacked)
+        #expect(m.stackArrangement == .boost && m.session.negativeCount == 2)
+        #expect(m.summary.contains("Stack: 2 negatives: steps 0-30, 0-15 (of 30), blend 2 steps"))
+        m.setStackArrangement(.duplicates)
+        #expect(m.stackRanges == [StackRange(full: 0, clear: 30), StackRange(full: 0, clear: 30)])
+        m.setStackCount(3)
+        #expect(m.stackArrangement == .duplicates && m.session.negativeCount == 3)
+        m.setStackRange(2, full: 4, clear: 12, strength: 60)
+        #expect(m.stackArrangement == nil && m.stackRanges[2] == StackRange(full: 4, clear: 12, strength: 60))
+        m.setStackRange(2, full: 20)  // never past its clear end, nor off the scale
+        #expect(m.stackRanges[2].full == 11)
+        m.setStackRange(1, clear: 99)
+        #expect(m.stackRanges[1].clear == 30)
+        m.setStackSteps(60)
+        #expect(m.stackRanges[2] == StackRange(full: 22, clear: 24, strength: 60) && m.stackBlend == 4)
+        m.setStackCount(2)
+        #expect(m.session.stack?.count == 2 && m.error == nil)
+        // Back to coats by tone: one negative, no stack.
+        m.setSeparationKind(.tones)
+        #expect(m.session.stack == nil && m.session.negativeCount == 1)
+    }
+
+    @Test func aSetupKeepsTheStack() {
+        let m = AppModel(settingsURL: folder.appendingPathComponent("settings.json"),
+                         setupsFolder: folder.appendingPathComponent("setups"))
+        m.openPhoto(photo)
+        m.setMode(.negative)
+        m.setSeparationKind(.stacked)
+        m.setStackRange(1, clear: 12, strength: 80)
+        m.setStackBlend(5)
+        m.saveSetup(named: "Carbon stack")
+        #expect(m.error == nil && m.currentSetup?.name == "Carbon stack")
+        m.setSeparationKind(.tones)
+        #expect(m.currentSetup == nil)
+        m.applySetup(m.setups[0])
+        #expect(m.separationKind == .stacked && m.stackRanges[1] == StackRange(full: 0, clear: 12, strength: 80))
+        #expect(m.stackBlend == 5 && m.session.negativeCount == 2 && m.currentSetup?.name == "Carbon stack")
+    }
+
     @Test func splitsStayBetweenTheirNeighbours() {
         let m = negativeModel()
         m.setNegativeCount(3)

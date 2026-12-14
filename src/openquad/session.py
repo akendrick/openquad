@@ -44,6 +44,7 @@ from openquad.photo import Photo, load_photo
 from openquad.printing import PrintJob, Runner, run_command, send
 from openquad.quadfile import MAX_VALUE
 from openquad.separations import SeparationPlan, coat_image
+from openquad.stacking import StackPlan, stack_image
 from openquad.units import box, check, length, size
 
 FALLBACK_PPI = 300.0
@@ -127,6 +128,9 @@ class PrintSession:
     # Or the photo split by colour: one negative per coat of a coloured pigment, from the
     # photo's own colour. Only one of the two separations is set at a time.
     colour_separation: ColourSeparation | None = None
+    # Or the photo printed as several negatives stacked for one exposure, to build up density.
+    # The coats curve then calibrates the whole stack. Only one of the three is set at a time.
+    stack: StackPlan | None = None
     # Print a colour photo in colour, on a colour-managed printer: its own colour and ICC
     # profile go to macOS, with no toning or calibration. Off (greyscale) for each new photo.
     colour_print: bool = False
@@ -294,6 +298,7 @@ class PrintSession:
         self.separation = plan if plan is not None and plan.count > 1 else None
         if self.separation is not None:
             self.colour_separation = None
+            self.stack = None
         self._fit_layers()
 
     def set_colour_separation(self, separation: ColourSeparation | None) -> None:
@@ -301,6 +306,15 @@ class PrintSession:
         self.colour_separation = separation
         if separation is not None:
             self.separation = None
+            self.stack = None
+        self._fit_layers()
+
+    def set_stack(self, plan: StackPlan | None) -> None:
+        """Print the negative as several, stacked for one exposure (None: no stack)."""
+        self.stack = plan
+        if plan is not None:
+            self.separation = None
+            self.colour_separation = None
         self._fit_layers()
 
     @property
@@ -308,6 +322,8 @@ class PrintSession:
         """How many negatives the photo is split into (1 without a separation)."""
         if self.colour_separation is not None:
             return self.colour_separation.count
+        if self.stack is not None:
+            return self.stack.count
         return self.separation.count if self.separation else 1
 
     @property
@@ -373,7 +389,9 @@ class PrintSession:
             registration=self.registration,
             front=self.front,
             label=layer + 1 if separated and layer is not None else 0,
-            clear_targets=separated,
+            # A stack's targets are clear on the first film and black on the rest: lined up,
+            # the black ones fill the clear ones and no light comes through.
+            clear_targets=separated and (self.stack is None or layer == 0),
         )
 
     def set_paper(self, paper: str) -> None:
@@ -616,9 +634,14 @@ class PrintSession:
         if self.colour_separation is not None:
             pixels = colour_coat_image(pixels, self.colour_separation, layer)
             process = self.layer_process(layer)
+        elif pixels.ndim == 3:
+            raise SessionError("a colour photo makes negatives only for a colour separation")
+        elif self.stack is not None:
+            if self.coats_curve is not None:
+                pixels = self.coats_curve.apply(pixels)
+            pixels = stack_image(pixels, self.stack, layer)
+            process = self.layer_process(layer)
         elif self.separation is None:
-            if pixels.ndim == 3:
-                raise SessionError("a colour photo makes negatives only for a colour separation")
             process = self.process
         else:
             if self.coats_curve is not None:
@@ -740,6 +763,17 @@ class PrintSession:
                 f"This negative: coat {k + 1} of {sep.count} ({hex_colour(sep.coats[k])})",
                 f"Colour: {self._negative_settings(k).colour}",
                 f"Process curve: {self._layer_process_name(k)}",
+            ]
+        if self.stack is not None:
+            stack, k = self.stack, self.layer
+            n = stack.negatives[k]
+            return [
+                f"Stack: {stack.describe()}",
+                f"This negative: {k + 1} of {stack.count} (full density up to step "
+                f"{n.full * stack.steps:g}, clear from step {n.clear * stack.steps:g})",
+                f"Colour: {self._negative_settings(k).colour}",
+                f"Process curve: {self._layer_process_name(k)}",
+                f"Stack curve: {self.coats_curve_path.name if self.coats_curve_path else 'none'}",
             ]
         if self.separation is None:
             return [f"Colour: {self.negative_colour}", f"Process curve: {process}"]

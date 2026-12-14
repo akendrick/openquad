@@ -94,6 +94,9 @@ public struct PrintSession: Sendable {
     /// Or the photo split by colour: one negative per coat of a coloured pigment, from the
     /// photo's own colour. Only one of the two separations is set at a time.
     public private(set) var colourSeparation: ColourSeparation?
+    /// Or the photo printed as several negatives stacked for one exposure, to build up density.
+    /// The coats curve then calibrates the whole stack. Only one of the three is set at a time.
+    public private(set) var stack: StackPlan?
     /// Where a negative goes on the page: its outer top-left corner, in inches from the paper's
     /// left and top edges, kept inside the margins. nil = centred (as a print always is).
     public private(set) var placement: (Double, Double)?
@@ -133,7 +136,7 @@ public struct PrintSession: Sendable {
     public var printsColour: Bool { colourPrint && !negative && photo?.colour != nil }
 
     /// How many negatives the photo is printed with.
-    public var negativeCount: Int { colourSeparation?.count ?? separation?.count ?? 1 }
+    public var negativeCount: Int { colourSeparation?.count ?? stack?.count ?? separation?.count ?? 1 }
 
     /// Split into several negatives, by tone or by colour.
     public var separated: Bool { negativeCount > 1 }
@@ -141,14 +144,21 @@ public struct PrintSession: Sendable {
     /// Split the negative into `plan.count` negatives by tone (nil or 1: just one).
     public mutating func setSeparation(_ plan: SeparationPlan?) {
         separation = plan.flatMap { $0.count > 1 ? $0 : nil }
-        if separation != nil { colourSeparation = nil }
+        if separation != nil { (colourSeparation, stack) = (nil, nil) }
         fitLayers()
     }
 
     /// Split the negative by colour, one negative per coat (nil: no colour separation).
     public mutating func setColourSeparation(_ separation: ColourSeparation?) {
         colourSeparation = separation
-        if separation != nil { self.separation = nil }
+        if separation != nil { (self.separation, stack) = (nil, nil) }
+        fitLayers()
+    }
+
+    /// Print the negative as several, stacked for one exposure (nil: no stack).
+    public mutating func setStack(_ plan: StackPlan?) {
+        stack = plan
+        if plan != nil { (separation, colourSeparation) = (nil, nil) }
         fitLayers()
     }
 
@@ -346,8 +356,12 @@ public struct PrintSession: Sendable {
     func negativeSettings(_ layer: Int?) -> NegativeSettings {
         let separated = self.separated && layer != nil
         let colour = separated ? layerProcess(layer!)?.colour ?? negativeColour : negativeColour
+        // A stack's targets are clear on the first film and black on the rest: lined up, the black
+        // ones fill the clear ones and no light comes through.
+        let clearTargets = separated && (stack == nil || layer == 0)
         return NegativeSettings(colour: colour, mirror: mirror, safeEdge: safeEdge, front: front, outline: outline,
-                                guide: guide, registration: registration, label: separated ? layer! + 1 : 0, clearTargets: separated)
+                                guide: guide, registration: registration, label: separated ? layer! + 1 : 0,
+                                clearTargets: clearTargets)
     }
 
     // MARK: size
@@ -523,6 +537,9 @@ public struct PrintSession: Sendable {
             curve = layerProcess(layer)
         } else if colour {
             throw SessionError(description: "a colour photo makes negatives only for a colour separation")
+        } else if let stack {
+            shaped = stack.image(coatsCurve?.apply(pixels) ?? pixels, layer: layer)
+            curve = layerProcess(layer)
         } else if let separation {
             shaped = separation.coatImage(coatsCurve?.apply(pixels) ?? pixels, layer: layer)
             curve = layerProcess(layer)
@@ -657,6 +674,17 @@ public struct PrintSession: Sendable {
                 "This negative: coat \(layer + 1) of \(colourSeparation.count) (\(colourSeparation.coats[layer].hex))",
                 "Colour: \(negativeSettings(layer).colour)",
                 "Process curve: \(layerProcessName(layer))",
+            ]
+        }
+        if let stack {
+            let n = stack.negatives[layer], steps = Double(stack.steps)
+            return [
+                "Stack: \(stack.describe())",
+                "This negative: \(layer + 1) of \(stack.count) (full density up to step "
+                    + "\(SeparationPlan.g(n.full * steps)), clear from step \(SeparationPlan.g(n.clear * steps)))",
+                "Colour: \(negativeSettings(layer).colour)",
+                "Process curve: \(layerProcessName(layer))",
+                "Stack curve: \(coatsCurvePath?.lastPathComponent ?? "none")",
             ]
         }
         guard let separation else {

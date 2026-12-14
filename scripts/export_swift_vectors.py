@@ -1391,6 +1391,7 @@ def separations_vectors(directory: Path) -> dict[str, Any]:
     from openquad.negative import NegativeSettings, label_left, make_negative
     from openquad.separations import SeparationPlan, coat_lut, step_test, strength
     from openquad.session import PrintSession
+    from openquad.stacking import ARRANGEMENTS, StackPlan, arranged_steps, ink, stack_lut
 
     positions = np.arange(211) / 210.0  # Swift: Double(i) / 210
 
@@ -1447,7 +1448,32 @@ def separations_vectors(directory: Path) -> dict[str, Any]:
     coated_summary = session.summary()
     session.wedge = True  # each negative's wedge goes through its own band and curve
     wedged = [_digest(session.render_layer(session._photo().pixels, k)) for k in range(3)]
+    session.wedge = False
+    stacks = []
+    cases: list[tuple[list[tuple[int, ...]], int, float]] = [
+        ([(0, 30), (0, 30)], 30, 0.0), ([(0, 30), (0, 15, 80)], 30, 2.0),
+        ([(0, 15), (15, 30)], 30, 2.0), ([(2, 20), (1, 7), (9, 20, 35)], 21, 3.5),
+    ]  # fmt: skip
+    for ranges, steps, blend in cases:
+        stack = StackPlan.from_steps(
+            [(r[0], r[1], r[2] / 100 if len(r) > 2 else 1.0) for r in ranges], steps, blend
+        )
+        stacks.append({
+            "ranges": [[*r, 100][:3] for r in ranges], "steps": steps, "blend": blend,
+            "describe": stack.describe(),
+            "ink": [float_digest(ink(stack, k, positions)) for k in range(stack.count)],
+            "luts": [_digest(stack_lut(stack, k)) for k in range(stack.count)],
+        })  # fmt: skip
+    arranged = [{"name": a, "count": n, "steps": s, "ranges": [list(r) for r in
+                 arranged_steps(a, n, s)]} for a in ARRANGEMENTS for n in (2, 3, 4)
+                for s in (30, 21)]  # fmt: skip
+    session.set_stack(StackPlan.from_steps([(0, 30), (0, 15, 0.8)], 30, 2.0))
+    stacked = [_digest(session.render_layer(session._photo().pixels, k)) for k in range(2)]
+    session.set_layer(1)
+    stacked_summary = session.summary()
     return {
+        "stacks": stacks, "arranged": arranged,
+        "stacked": stacked, "stacked_summary": stacked_summary,
         "plans": plans, "even": even, "labels": labels,
         "targets": targets, "photo": {"height": 12, "width": 30, "pixels": _ints(photo)},
         "negatives": negatives, "session": {"rendered": rendered, "summaries": summaries,

@@ -36,6 +36,56 @@ struct SeparationParity {
         }
     }
 
+    @Test func stacks() throws {
+        let v = try vectors("separations")
+        let positions = (0...210).map { Double($0) / 210 }
+        let ranges = { (value: Any?) in
+            (value as! [[NSNumber]]).map { StackRange(full: $0[0].intValue, clear: $0[1].intValue,
+                                                      strength: $0.count > 2 ? $0[2].intValue : 100) }
+        }
+        for s in v["stacks"] as! [[String: Any]] {
+            let plan = try StackPlan.fromSteps(ranges(s["ranges"]), steps: (s["steps"] as! NSNumber).intValue,
+                                               blend: (s["blend"] as! NSNumber).doubleValue)
+            #expect(plan.describe() == s["describe"] as? String)
+            for (k, expected) in (s["ink"] as! [String]).enumerated() {
+                #expect(floatDigest(positions.map { plan.ink(k, at: $0) }) == expected, "\(plan.describe()) #\(k + 1)")
+            }
+            for (k, lut) in (s["luts"] as! [[String: Any]]).enumerated() {
+                #expect(digest(plan.lut(k)) == lut["sha256"] as? String, "\(plan.describe()) #\(k + 1)")
+            }
+        }
+        for a in v["arranged"] as! [[String: Any]] {
+            let arrangement = try #require(StackArrangement(rawValue: a["name"] as! String))
+            #expect(arrangement.ranges(count: (a["count"] as! NSNumber).intValue, steps: (a["steps"] as! NSNumber).intValue)
+                    == ranges(a["ranges"]))
+        }
+        #expect(throws: BuildError.self) { try StackPlan.fromSteps([StackRange(full: 0, clear: 30)], steps: 30) }
+        #expect(throws: BuildError.self) { try StackedNegative(full: 0.5, clear: 0.5) }
+    }
+
+    @Test func sessionRendersAStack() throws {
+        let v = try vectors("separations")
+        var session = PrintSession()
+        try session.open(try vectorURL("photo-grey16.tif"))
+        session.setMode(.negative)
+        (session.fit, session.ppi, session.registration) = (false, 40, true)
+        try session.setProcess(try vectorURL("session-process.oqproc"))
+        try session.setCoatsCurve(try vectorURL("session-process.oqproc"))
+        session.setSeparation(try SeparationPlan.even(3))
+        session.setStack(try StackPlan.fromSteps([StackRange(full: 0, clear: 30), StackRange(full: 0, clear: 15, strength: 80)],
+                                                 steps: 30, blend: 2))
+        #expect(session.separation == nil && session.negativeCount == 2)
+        let photo = try #require(session.photo)
+        for (k, expected) in (v["stacked"] as! [[String: Any]]).enumerated() {
+            let film = try session.renderLayer(photo.pixels, width: photo.width, height: photo.height, layer: k)
+            #expect(digest(film.pixels) == expected["sha256"] as? String, "film \(k + 1)")
+        }
+        try session.setLayer(1)
+        #expect(try session.summary() == v["stacked_summary"] as? [String])
+        session.setSeparation(try SeparationPlan.even(2))
+        #expect(session.stack == nil)
+    }
+
     @Test func stepTests() throws {
         for t in try vectors("separations")["step_tests"] as! [[String: Any]] {
             let test = try SeparationPlan.stepTest(steps: (t["steps"] as! NSNumber).intValue, dpi: (t["dpi"] as! NSNumber).doubleValue)

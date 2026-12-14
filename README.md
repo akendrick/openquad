@@ -327,6 +327,23 @@ Every curve chooser lists the curves OpenQuad already has (saved setups, the lat
 process calibration, coats curves) as well as Other File…. "Preview all coats together" shows each coat
 in its own colour on the photo, and a saved setup keeps the whole separation with its curves.
 
+**Stacked** negatives are different: several negatives of one photo, sandwiched together for a
+single exposure, so their densities add up where one film can't hold enough ink. Each has its
+own range on the step scale, from full density to clear film, and a strength if it should hold
+back. `duplicates` double every tone, `boost` adds a second negative to the lightest tones only,
+and `split` gives each its own part of the scale. Registration targets are clear on the first
+negative and black on the others, so they go dark when the stack is lined up:
+
+```bash
+openquad negative photo.tif -o neg.tif --process carbon.oqproc --registration --stack boost
+openquad negative photo.tif -o neg.tif --registration --stack 0-30,0-12@80 --overlap 2
+openquad stack-test -o test.tif --process carbon.oqproc --photo photo.tif
+#    -> test-1of2.tif, test-2of2.tif: a single negative beside each kind of stack, on one sheet
+```
+
+In the app it is Separations, Split by: Stacked. Calibrate the stack as one negative with the
+same chart photo, read into a stack curve (`--coats-curve`).
+
 Split by **Colours** instead, and a colour photo becomes one negative per coat of a coloured pigment
 (tricolour gum, cyanotype under gum): 2-4 coats, each given the colour it prints at full strength
 (pigment presets or a colour well), in print order. Each pixel's colour is matched by the stack of

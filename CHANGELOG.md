@@ -7,6 +7,13 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Stacked negatives: several negatives of one photo, sandwiched for one exposure so their
+  densities add up. Each has its own range on the step scale (full density to clear film) and
+  strength, with ready-made duplicates, highlight boost and split arrangements, a blend for where
+  a negative ends, and a diagram of the stack's density. Targets are clear on the first negative
+  and black on the rest, so they go dark when lined up. Separations, Split by: Stacked in the
+  Mac app (kept in setups); `openquad negative --stack`; and `openquad stack-test`, one sheet
+  comparing a single negative with each kind of stack.
 - Negatives: a **Front Indication Mark** menu under Registration and step wedges. The F can go
   in any corner of the safe edge; cut clear (it prints), in black ink (it shows on the film
   under a red safelight), or both: a black mark inside a clear square, circle or triangle. A

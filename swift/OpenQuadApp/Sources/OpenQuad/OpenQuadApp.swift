@@ -141,6 +141,10 @@ enum Snapshot {
         if let count = value("--separations").flatMap(Int.init) { model.setNegativeCount(count) }
         if let overlap = value("--overlap").flatMap(Double.init) { model.setSeparationOverlap(overlap) }
         if arguments.contains("--colour-separation") { model.setSeparationKind(.colours) }
+        if let name = value("--stack") {
+            model.setSeparationKind(.stacked)
+            if let arrangement = StackArrangement(rawValue: name) { model.setStackArrangement(arrangement) }
+        }
         if let saturation = value("--saturation").flatMap(Double.init) { model.setColourSaturation(saturation) }
         if arguments.contains("--step-test") { model.openStepTest() }
         if arguments.contains("--coats-chart") { model.openCoatsChart() }

@@ -224,6 +224,13 @@ public final class AppModel {
 
     public internal(set) var separationOverlap = 0.0
 
+    /// A stack as shown: each negative's range on its own step scale, and how softly they end.
+    public internal(set) var stackRanges = StackArrangement.boost.ranges(count: 2, steps: SeparationPlan.defaultSteps)
+
+    public internal(set) var stackSteps = SeparationPlan.defaultSteps
+
+    public internal(set) var stackBlend = StackPlan.defaultBlend
+
     /// Split the negative by tone (bands of the greyscale) or by colour (one negative per pigment).
     public internal(set) var separationKind = SeparationKind.tones
 

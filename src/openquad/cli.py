@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import re
 import shlex
 import sys
 import tempfile
@@ -95,6 +96,13 @@ from openquad.separations import (
     step_test,
 )
 from openquad.settings import data_dir
+from openquad.stacking import (
+    ARRANGEMENTS,
+    StackPlan,
+    stack_image,
+    stack_label,
+    stack_test,
+)
 from openquad.targets import framed_target, step_wedge, wedge_levels
 
 DEFAULT_DPI = 300.0
@@ -281,12 +289,39 @@ def build_parser() -> argparse.ArgumentParser:
                            f"(default {DEFAULT_STEPS})")  # fmt: skip
     seps.add_argument("--overlap", type=float, default=0.0, metavar="STEPS",
                       help="how many steps neighbouring bands blend over (default 0)")  # fmt: skip
+    seps.add_argument("--stack", metavar="RANGES",
+                      help="instead: negatives sandwiched together for one exposure, to build up "
+                           "density. duplicates, boost or split (with --separations N, default "
+                           "2), or each negative's range of steps, full density to clear film, "
+                           "with a strength if under 100%% (e.g. 0-30,0-15 or 0-30,0-15@80). "
+                           "--overlap rounds off the ends")  # fmt: skip
     seps.add_argument("--layer-process", action="append", default=[], metavar="K=CURVE",
                       help="process curve for negative K alone "
                            "(repeat; the others use --process)")  # fmt: skip
     seps.add_argument("--coats-curve", type=Path, metavar="CURVE",
                       help="the coats calibrated together: a curve read from the chart photo "
                            "printed through every negative, applied before splitting")  # fmt: skip
+
+    # fmt: off
+    stk = commands.add_parser(
+        "stack-test", help="one sheet comparing a single negative with stacks of two or more")
+    stk.add_argument("-o", "--output", type=Path, required=True,
+                     help="writes OUTPUT-1of2.tif, OUTPUT-2of2.tif, ...: sandwich them")
+    stk.add_argument("--stack", action="append", metavar="RANGES",
+                     help="a stack to compare (repeat; as for negative --stack; default: "
+                          "duplicates, boost and split)")
+    stk.add_argument("--negatives", type=int, default=2, metavar="N",
+                     help="films for duplicates, boost and split (default 2)")
+    stk.add_argument("--blend", type=float, default=2.0, metavar="STEPS",
+                     help="how many steps a negative's ends are rounded off over (default 2)")
+    stk.add_argument("--photo", type=Path, help="also print this photo small through each stack")
+    stk.add_argument("--process", type=Path, help="process curve (.oqproc) for every film")
+    stk.add_argument("--colour", default=DEFAULT_COLOUR, choices=sorted(NEGATIVE_COLOURS),
+                     help=f"ink colour, without --process (default {DEFAULT_COLOUR})")
+    stk.add_argument("--mirror", action="store_true", help="flip left to right")
+    stk.add_argument("--note", default="", help="added to the label (printer, film, date)")
+    stk.add_argument("--dpi", type=float, default=300.0, help="resolution (default 300)")
+    # fmt: on
 
     sheet = commands.add_parser("contact-sheet", help="up to 16 photos as thumbnails on one sheet")
     sheet.add_argument("inputs", type=Path, nargs="+", metavar="PHOTO", help="photos (1-16)")
@@ -827,6 +862,55 @@ def _separation(args: argparse.Namespace) -> SeparationPlan | None:
     return plan if plan.count > 1 else None
 
 
+def _stack(text: str, count: int, steps: int, blend: float) -> StackPlan:
+    """'boost', or '0-30,0-15@80' -> the stack it describes."""
+    if text in ARRANGEMENTS:
+        return StackPlan.arranged(text, count, steps, blend)
+    ranges = []
+    for part in text.replace(" ", "").split(","):
+        match = re.fullmatch(r"([\d.]+)-([\d.]+)(?:@([\d.]+)%?)?", part)
+        if not match:
+            raise ValueError(
+                f"--stack takes {', '.join(ARRANGEMENTS)} or ranges like 0-30,0-15, got {text!r}"
+            )
+        full, clear, strength = match.groups()
+        ranges.append((float(full), float(clear), float(strength or 100) / 100))
+    return StackPlan.from_steps(ranges, steps, blend)
+
+
+def _stack_test(args: argparse.Namespace) -> None:
+    process = load_process(args.process) if args.process else None
+    colour = process.colour if process else args.colour
+    strips: list[tuple[str, StackPlan | None]] = [("A  single negative", None)]
+    for k, text in enumerate(args.stack or ARRANGEMENTS):
+        blend = 0.0 if text == "duplicates" else args.blend
+        plan = _stack(text, args.negatives, DEFAULT_STEPS, blend)
+        name = f"{text}: " if text in ARRANGEMENTS else ""
+        strips.append((f"{'BCDEFGH'[k]}  {name}{plan.describe()}", plan))
+    photo = load_photo(args.photo).pixels if args.photo else None
+    films = stack_test(strips, args.dpi, photo)
+    for k, image in enumerate(films):
+        # Each film names itself at its own place along the foot, clear of the others'.
+        label = f"Stack test, film {k + 1} of {len(films)}, {colour}"
+        label += f", {args.note}" if args.note else ""
+        foot = stack_label(label, image.shape[1], args.dpi)
+        pixels = np.concatenate([image, np.zeros((len(films) * foot.shape[0], image.shape[1]),
+                                                 dtype=np.uint16)])  # fmt: skip
+        top = image.shape[0] + k * foot.shape[0]
+        pixels[top : top + foot.shape[0]] = foot
+        settings = NegativeSettings(
+            colour=colour, mirror=args.mirror, safe_edge=0.25, registration=True, label=k + 1,
+            clear_targets=k == 0,
+        )  # fmt: skip
+        negative = make_negative(process.apply(pixels) if process else pixels, settings, args.dpi)
+        path = args.output.with_name(f"{args.output.stem}-{k + 1}of{len(films)}.tif")
+        save_rgb(path, negative, (args.dpi, args.dpi), srgb_profile())
+        height, width = (n / args.dpi for n in negative.shape[:2])
+        print(f"wrote {path} ({colour}, {width:.2f} x {height:.2f} in)")
+    for title, _ in strips:
+        print(f"  {title}")
+
+
 def _layer_processes(args: argparse.Namespace, count: int) -> dict[int, ProcessCurve]:
     curves = {}
     for item in args.layer_process:
@@ -900,24 +984,39 @@ def _negative(args: argparse.Namespace) -> None:
     width, height = (n / dpi + 2 * settings.border for n in photo.size)
     flip = ", mirrored" if settings.mirror else ""
     size = f"{width:.2f} x {height:.2f} in at {dpi:.0f} dpi"
-    plan = _separation(args)
-    if plan is None:
+    stack = None
+    if args.stack:
+        if args.splits is not None:
+            raise ValueError("--stack and --splits are different things: choose one")
+        stack = _stack(args.stack, max(args.separations, 2), args.steps, args.overlap)
+    plan = None if stack else _separation(args)
+    if plan is None and stack is None:
         pixels = process.apply(photo.pixels) if process else photo.pixels
         save_rgb(args.output, make_negative(pixels, settings, dpi), (dpi, dpi), srgb_profile())
         print(f"wrote {args.output} ({settings.colour}{flip}, {size})")
         return
-    own = _layer_processes(args, plan.count)
+    layers = stack or plan
+    assert layers is not None
+    own = _layer_processes(args, layers.count)
     coats = load_process(args.coats_curve) if args.coats_curve else None
-    print(plan.describe())
-    for k, (lower, upper) in enumerate(plan.bands):
+    print(layers.describe())
+    source = coats.apply(photo.pixels) if coats else photo.pixels
+    for k in range(layers.count):
         curve = own.get(k, process)
-        pixels = coat_image(coats.apply(photo.pixels) if coats else photo.pixels, plan, k)
+        if stack is not None:
+            pixels = stack_image(source, stack, k)
+            n = stack.negatives[k]
+            band = f"steps {n.full * stack.steps:g}-{n.clear * stack.steps:g}"
+        else:
+            assert plan is not None
+            pixels = coat_image(source, plan, k)
+            lower, upper = plan.bands[k]
+            band = f"steps {lower * plan.steps:g}-{upper * plan.steps:g}"
         pixels = curve.apply(pixels) if curve else pixels
         layer = replace(settings, colour=curve.colour if curve else colour, label=k + 1,
-                        clear_targets=True)  # fmt: skip
-        path = args.output.with_name(f"{args.output.stem}-{k + 1}of{plan.count}.tif")
+                        clear_targets=stack is None or k == 0)  # fmt: skip
+        path = args.output.with_name(f"{args.output.stem}-{k + 1}of{layers.count}.tif")
         save_rgb(path, make_negative(pixels, layer, dpi), (dpi, dpi), srgb_profile())
-        band = f"steps {lower * plan.steps:g}-{upper * plan.steps:g}"
         print(f"wrote {path} ({band}, {layer.colour}{flip}, {size})")
 
 
@@ -1079,6 +1178,8 @@ def main(
             _presets()
         elif args.command == "negative":
             _negative(args)
+        elif args.command == "stack-test":
+            _stack_test(args)
         elif args.command == "contact-sheet":
             _contact_sheet(args)
         elif args.command == "blocking":

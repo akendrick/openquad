@@ -58,21 +58,84 @@ extension AppModel {
 
     func applySeparation() {
         separationOverlap = min(separationOverlap, Double(narrowestBand))
+        if separationKind == .stacked { return applyStack() }
         guard separationKind == .tones else { return applyColourSeparation() }
         attempt {
             let plan = separationSplits.isEmpty ? nil
                 : try SeparationPlan.fromSteps(separationSplits.map(Double.init), steps: separationSteps,
                                                overlap: separationOverlap)
             session.setColourSeparation(nil)
+            session.setStack(nil)
             session.setSeparation(plan)
         }
         refreshPreview()
     }
 
+    // MARK: stacked negatives
+
+    func applyStack() {
+        attempt { session.setStack(try StackPlan.fromSteps(stackRanges, steps: stackSteps, blend: stackBlend)) }
+        refreshPreview()
+    }
+
+    /// The ready-made stack the ranges match, or nil if they are the owner's own.
+    public var stackArrangement: StackArrangement? {
+        StackArrangement.allCases.first { $0.ranges(count: stackRanges.count, steps: stackSteps) == stackRanges }
+    }
+
+    public func setStackArrangement(_ arrangement: StackArrangement) {
+        stackRanges = arrangement.ranges(count: stackRanges.count, steps: stackSteps)
+        applyStack()
+    }
+
+    /// Stack `count` negatives: a ready-made stack is laid out again, otherwise the last are
+    /// dropped or duplicates of the last added.
+    public func setStackCount(_ count: Int) {
+        let count = min(max(count, 2), StackPlan.maxNegatives)
+        if let arrangement = stackArrangement {
+            stackRanges = arrangement.ranges(count: count, steps: stackSteps)
+        } else {
+            stackRanges = (0..<count).map { stackRanges[min($0, stackRanges.count - 1)] }
+        }
+        applyStack()
+    }
+
+    /// Change where negative `index` is at full density, where it is clear, and how strong it is.
+    public func setStackRange(_ index: Int, full: Int? = nil, clear: Int? = nil, strength: Int? = nil) {
+        guard stackRanges.indices.contains(index) else { return }
+        var range = stackRanges[index]
+        if let full { range.full = min(max(full, 0), range.clear - 1) }
+        if let clear { range.clear = min(max(clear, range.full + 1), stackSteps) }
+        if let strength { range.strength = min(max(strength, 5), 100) }
+        stackRanges[index] = range
+        applyStack()
+    }
+
+    /// Count the ranges on a scale of `steps` steps, keeping them where they were.
+    public func setStackSteps(_ steps: Int) {
+        let steps = min(max(steps, StackPlan.maxNegatives), 101)
+        let scale = Double(steps) / Double(stackSteps)
+        let arrangement = stackArrangement
+        stackBlend = min((stackBlend * scale * 2).rounded() / 2, Double(steps))
+        stackRanges = arrangement?.ranges(count: stackRanges.count, steps: steps) ?? stackRanges.map { range in
+            let full = min(Int((Double(range.full) * scale).rounded()), steps - 1)
+            let clear = min(max(Int((Double(range.clear) * scale).rounded()), full + 1), steps)
+            return StackRange(full: full, clear: clear, strength: range.strength)
+        }
+        stackSteps = steps
+        applyStack()
+    }
+
+    /// How many steps a negative's ends are rounded off over.
+    public func setStackBlend(_ steps: Double) {
+        stackBlend = min(max(steps, 0), Double(stackSteps))
+        applyStack()
+    }
+
     // MARK: colour separations
 
     public enum SeparationKind: String, CaseIterable, Sendable {
-        case tones = "Tones", colours = "Colours"
+        case tones = "Tones", colours = "Colours", stacked = "Stacked"
     }
 
 
@@ -161,7 +224,7 @@ extension AppModel {
     }
 
     /// The preview is the coats map rather than a negative.
-    public var showingCoats: Bool { showCoats && session.negative && session.separated }
+    public var showingCoats: Bool { showCoats && session.negative && session.separated && session.stack == nil }
 
 
     public func setShowOnPage(_ on: Bool) {
@@ -221,8 +284,9 @@ extension AppModel {
     public func openStepTest() {
         attempt {
             try FileManager.default.createDirectory(at: separationFolder, withIntermediateDirectories: true)
-            let url = separationFolder.appendingPathComponent("step-test-\(separationSteps).tif")
-            try ImageFiles.saveGrey(url, try SeparationPlan.stepTest(steps: separationSteps))
+            let steps = separationKind == .stacked ? stackSteps : separationSteps
+            let url = separationFolder.appendingPathComponent("step-test-\(steps).tif")
+            try ImageFiles.saveGrey(url, try SeparationPlan.stepTest(steps: steps))
             try session.open(url)
         }
         refreshPreview()
