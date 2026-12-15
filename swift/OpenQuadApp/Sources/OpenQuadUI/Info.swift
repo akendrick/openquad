@@ -18,6 +18,7 @@ struct InfoButton: View {
             .popover(isPresented: $shown, arrowEdge: .trailing) {
                 Text(note)
                     .font(.callout)
+                    .multilineTextAlignment(.leading)
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(width: 280, alignment: .leading)
                     .padding(12)

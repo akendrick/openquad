@@ -31,8 +31,38 @@ struct LengthStepper: View {
                                               set: { set(units.toInches(($0 / step).rounded() * step)) }),
                         in: limits, step: step)
                     .labelsHidden()
+                    .controlSize(.regular)  // see StepRow
             }
         }
+    }
+}
+
+/// A stepper on a row of a form. A small stepper in a grouped form is laid out 2 points wide on
+/// macOS 27, so its arrows can't be seen or clicked: the arrows are always regular size.
+struct StepRow<Value: Strideable, Label: View>: View {
+    let value: Binding<Value>
+    let range: ClosedRange<Value>
+    let step: Value.Stride
+    let label: Label
+
+    init(value: Binding<Value>, in range: ClosedRange<Value>, step: Value.Stride = 1, @ViewBuilder label: () -> Label) {
+        (self.value, self.range, self.step, self.label) = (value, range, step, label())
+    }
+
+    var body: some View {
+        LabeledContent {
+            Stepper(value: value, in: range, step: step) { label }
+                .labelsHidden()
+                .controlSize(.regular)
+        } label: {
+            label
+        }
+    }
+}
+
+extension StepRow where Label == Text {
+    init(_ title: String, value: Binding<Value>, in range: ClosedRange<Value>, step: Value.Stride = 1) {
+        self.init(value: value, in: range, step: step) { Text(title) }
     }
 }
 

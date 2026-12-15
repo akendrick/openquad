@@ -55,20 +55,20 @@ struct SeparationControls: View {
     // MARK: by tone
 
     @ViewBuilder private var toneRows: some View {
-        Stepper("Negatives: \(count)", value: Binding(get: { count }, set: { model.setNegativeCount($0) }),
+        StepRow("Negatives: \(count)", value: Binding(get: { count }, set: { model.setNegativeCount($0) }),
                 in: 1...SeparationPlan.maxNegatives)
         if count > 1 {
             BandDiagram(splits: model.separationSplits, steps: model.separationSteps,
                         overlap: model.separationOverlap, shown: model.session.layer)
                 .frame(height: 46)
             ForEach(Array(model.separationSplits.enumerated()), id: \.offset) { index, step in
-                Stepper("Negatives \(index + 1) | \(index + 2) meet at step \(step)", value: Binding(
+                StepRow("Negatives \(index + 1) | \(index + 2) meet at step \(step)", value: Binding(
                     get: { step }, set: { model.setSplit(index, step: $0) }), in: 1...(model.separationSteps - 1))
             }
-            Stepper("Overlap: \(String(format: "%g", model.separationOverlap)) step\(model.separationOverlap == 1 ? "" : "s")", value: Binding(
+            StepRow("Overlap: \(String(format: "%g", model.separationOverlap)) step\(model.separationOverlap == 1 ? "" : "s")", value: Binding(
                 get: { model.separationOverlap }, set: { model.setSeparationOverlap($0) }),
                 in: 0...Double(model.narrowestBand), step: 0.5)
-            Stepper("Step scale: \(model.separationSteps) steps", value: Binding(
+            StepRow("Step scale: \(model.separationSteps) steps", value: Binding(
                 get: { model.separationSteps }, set: { model.setSeparationSteps($0) }), in: max(2, count)...101)
             curveRow
             coatsRow
@@ -117,7 +117,7 @@ struct SeparationControls: View {
     // MARK: stacked
 
     @ViewBuilder private var stackRows: some View {
-        Stepper("Films: \(model.stackRanges.count)", value: Binding(
+        StepRow("Films: \(model.stackRanges.count)", value: Binding(
             get: { model.stackRanges.count }, set: { model.setStackCount($0) }), in: 2...StackPlan.maxNegatives)
         Picker("Arrangement", selection: Binding(get: { model.stackArrangement }, set: { choice in
             if let choice { model.setStackArrangement(choice) }
@@ -138,7 +138,8 @@ struct SeparationControls: View {
             }
         }
         DisclosureGroup(isExpanded: $openRanges) {
-            rangeRows
+            VStack(alignment: .leading, spacing: 10) { rangeRows }
+                .padding(.top, 6)
         } label: {
             Text("Adjust ranges")
         }
@@ -157,18 +158,18 @@ struct SeparationControls: View {
                 } icon: {
                     Image(systemName: "square.fill").foregroundStyle(Color(.sRGB, red: ink.0, green: ink.1, blue: ink.2))
                 }
-                Stepper("Full density at step \(range.full)", value: Binding(
+                StepRow("Full density at step \(range.full)", value: Binding(
                     get: { range.full }, set: { model.setStackRange(index, full: $0) }), in: 0...(range.clear - 1))
-                Stepper("Clear film from step \(range.clear)", value: Binding(
+                StepRow("Clear film from step \(range.clear)", value: Binding(
                     get: { range.clear }, set: { model.setStackRange(index, clear: $0) }), in: (range.full + 1)...model.stackSteps)
-                Stepper("Strength: \(range.strength)%", value: Binding(
+                StepRow("Strength: \(range.strength)%", value: Binding(
                     get: { range.strength }, set: { model.setStackRange(index, strength: $0) }), in: 5...100, step: 5)
             }
         }
-        Stepper("Blend: \(String(format: "%g", model.stackBlend)) step\(model.stackBlend == 1 ? "" : "s")", value: Binding(
+        StepRow("Blend: \(String(format: "%g", model.stackBlend)) step\(model.stackBlend == 1 ? "" : "s")", value: Binding(
             get: { model.stackBlend }, set: { model.setStackBlend($0) }), in: 0...Double(model.stackSteps), step: 0.5)
             .help("Rounds off where a film starts and stops, so its end doesn't show as a line in the tones")
-        Stepper(value: Binding(get: { model.stackSteps }, set: { model.setStackSteps($0) }), in: StackPlan.maxNegatives...101) {
+        StepRow(value: Binding(get: { model.stackSteps }, set: { model.setStackSteps($0) }), in: StackPlan.maxNegatives...101) {
             Noted("Step scale: \(model.stackSteps) steps", "Step 0 is the photo's lightest tone, where the films are "
                   + "thickest; step \(model.stackSteps) is black, clear film.")
         }

@@ -326,6 +326,7 @@ public struct ContentView: View {
                     .popover(isPresented: $positioning, arrowEdge: .trailing) {
                         VStack(alignment: .leading, spacing: 10) { placementControls }
                             .controlSize(.small)
+                            .multilineTextAlignment(.leading)  // not the row's
                             .padding(14)
                             .frame(width: 280)
                     }

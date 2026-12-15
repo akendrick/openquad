@@ -132,6 +132,7 @@ struct FrontMarkRow: View {
                     .popover(isPresented: $customising, arrowEdge: .trailing) {
                         Form { FrontMarkControls(mark: mark, negativeColour: negativeColour, set: set) }
                             .controlSize(.small)
+                            .multilineTextAlignment(.leading)  // not the row's
                             .formStyle(.grouped)
                             .frame(width: 340, height: 250)
                     }

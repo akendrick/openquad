@@ -337,6 +337,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- Mac app: the up and down arrows in the sidebar (number of negatives, safe edge, ranges, wedge
+  width, position) show again and can be clicked; macOS 27 laid the small ones out 2 points wide.
 - Mac app: in a short window the calibration pages scroll, instead of pushing their top (and the
   Wizard/Advanced choice) out of sight.
 - Colour profiles no longer print gradients with bands. Each entry of the inverse tables was
