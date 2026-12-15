@@ -50,3 +50,13 @@ Not settled: sharpness, and the L\* figures themselves, which need a scan of the
   `openquad target --kind chart-photo`, then `openquad negative --stack duplicates --registration`,
   with a label added in the safe edge ("OpenQuad stack chart, 2 duplicates, ... p1").
 - Contact print: not made yet. Use the stack test's exposure, then read the scan into a stack curve.
+
+## Larger B and C (2026-12-14)
+
+The owner found the clear F easiest to line up, so targets are now cut clear on every film. B
+and C reprinted larger to judge range and sharpness: `stack-test --stack duplicates --stack boost
+--no-single --width 8.66 --photo PHOTO`, 8.69 x 6.36 in, photos about 4 in wide.
+
+- 2026-12-14 17:27: both films printed on the ET-2900 (turned to fit Letter), jobs 3203 (film 1)
+  and 3204 (film 2), same settings as before.
+- Contact print: not made yet. Use the first test's exposure.
