@@ -99,3 +99,7 @@ carbon-orange-stack-duplicates-v1.oqproc` (chart from `openquad target --kind ch
 duplicates, orange, 2026-12-15, film k of 2". These replace the unprinted-through chart films
 from jobs 3201/3202 (identity curve, old black targets). Read the contact print with
 `openquad chart SCAN --process carbon-orange-stack-duplicates-v1.oqproc` to refine the curve.
+
+- 2026-12-15 09:12: both v1 chart films printed on the ET-2900, jobs 3205 (film 1) and 3206
+  (film 2), same settings as before (Letter, 300 ppi, premium glossy, high quality).
+- Contact print: not made yet. Use the B/C print's exposure.
