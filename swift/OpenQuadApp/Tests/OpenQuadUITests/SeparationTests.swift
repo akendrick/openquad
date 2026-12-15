@@ -68,6 +68,40 @@ struct SeparationTests {
         #expect(m.session.stack == nil && m.session.negativeCount == 1)
     }
 
+    @Test func faceToFaceReversesFilmTwo() throws {
+        let m = negativeModel()
+        m.setRegistration(true)
+        m.setSeparationKind(.stacked)
+        m.setStackArrangement(.boost)
+        let photo = try #require(m.session.photo)
+        let film = { (k: Int) in try m.session.renderLayer(photo.pixels, width: photo.width, height: photo.height,
+                                                          layer: k, dpi: 100) }
+        let plain = [try film(0), try film(1)]
+        m.setFaceToFace(true)
+        #expect(m.session.sandwiched && !m.session.reversedFilm(0) && m.session.reversedFilm(1))
+        #expect(try film(0) == plain[0])
+        // Film 2 is film 2 mirrored: image, targets, F and number all turned.
+        let turned = try film(1), w = turned.width
+        var flipped = turned.pixels
+        for y in 0..<turned.height {
+            for x in 0..<w {
+                for c in 0..<3 { flipped[(y * w + x) * 3 + c] = turned.pixels[(y * w + w - 1 - x) * 3 + c] }
+            }
+        }
+        #expect(flipped == plain[1].pixels)
+        m.setLayer(1)
+        #expect(m.summary.contains { $0.hasPrefix("Face to face: film 2 reversed.") })
+        // A setup keeps it.
+        m.saveSetup(named: "Sandwich")
+        m.setFaceToFace(false)
+        #expect(m.currentSetup == nil)
+        m.applySetup(m.setups.first { $0.name == "Sandwich" }!)
+        #expect(m.session.faceToFace && m.currentSetup?.name == "Sandwich")
+        // Three films: no change.
+        m.setStackCount(3)
+        #expect(!m.session.sandwiched && !m.summary.contains { $0.hasPrefix("Face to face") })
+    }
+
     @Test func layersPutTheForegroundNearestTheTissue() throws {
         let m = negativeModel()
         m.setSeparationKind(.layers)

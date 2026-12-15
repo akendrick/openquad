@@ -250,6 +250,9 @@ public struct GuideView: View {
                     ("Sandwich them", "Printed sides facing the same way, negative 1 next to the tissue. Over a "
                         + "light, line up the cut-out targets, two on each side, until each shines through sharp and "
                         + "whole, then tape the edges."),
+                    ("Or face to face", "With two negatives, Face to face prints negative 2 mirrored. Lay it on the "
+                        + "tissue ink side up and negative 1 on it ink side down: the images touch, both one film "
+                        + "from the tissue. Try spare films first, in case the inks stick."),
                     ("Calibrate the stack", "Use Chart as Photo, print every negative of it, sandwich, make one print, then "
                         + "Read Chart Scan…. The stack curve evens out the tones."),
                 ]),

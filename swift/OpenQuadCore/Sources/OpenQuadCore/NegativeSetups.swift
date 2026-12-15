@@ -27,10 +27,12 @@ public struct SetupSeparation: Sendable, Equatable {
     /// Layered in depth: how many cut-outs in front of the photo (their files belong to the
     /// photo, so a setup keeps only the mode); nil: not layered.
     public var layers: Int?
+    /// A stack of two printed face to face (film 2 mirrored); false otherwise.
+    public var faceToFace: Bool
 
     public init(steps: Int, splits: [Int], overlap: Double = 0, curves: [Int: String] = [:], coats: String? = nil,
                 colours: [String]? = nil, saturation: Double = 1, stack: [StackRange]? = nil,
-                layers: Int? = nil) {
+                layers: Int? = nil, faceToFace: Bool = false) {
         self.steps = steps
         self.splits = splits
         self.overlap = overlap
@@ -40,6 +42,7 @@ public struct SetupSeparation: Sendable, Equatable {
         self.saturation = saturation
         self.stack = stack
         self.layers = layers
+        self.faceToFace = faceToFace
     }
 
     /// How many negatives it makes.
@@ -74,6 +77,7 @@ public struct SetupSeparation: Sendable, Equatable {
         var saturation: Double?
         var stack: [StackRange]?  // absent unless stacked
         var layers: Int?  // absent unless layered
+        var face_to_face: Bool?  // absent unless a stack of two printed face to face
     }
 }
 
@@ -163,7 +167,7 @@ public struct NegativeSetup: Sendable, Equatable, Identifiable {
             }
             separation = SetupSeparation(steps: s.steps, splits: s.splits, overlap: s.overlap, curves: curves, coats: s.coats,
                                          colours: s.colours, saturation: s.saturation ?? 1, stack: s.stack,
-                                         layers: s.layers)
+                                         layers: s.layers, faceToFace: s.face_to_face ?? false)
             do {
                 _ = try separation!.plan()
                 _ = try separation!.coatColours()
@@ -188,7 +192,7 @@ public struct NegativeSetup: Sendable, Equatable, Identifiable {
                                                     : Dictionary(uniqueKeysWithValues: s.curves.map { ("\($0.key + 1)", $0.value) }),
                                                  coats: s.coats, colours: s.colours,
                                                  saturation: s.colours == nil ? nil : s.saturation, stack: s.stack,
-                                                 layers: s.layers)
+                                                 layers: s.layers, face_to_face: s.faceToFace ? true : nil)
                         },
                         created: created)
         let encoder = JSONEncoder()

@@ -167,6 +167,39 @@ def test_negative_command_stack(tmp_path: Path, capsys: pytest.CaptureFixture[st
     assert main(["negative", photo, "-o", str(out), "--stack", "boost", "--splits", "10"]) != 0
 
 
+def test_face_to_face_mirrors_film_2(tmp_path: Path) -> None:
+    s = session(tmp_path)
+    s.set_stack(StackPlan.arranged("boost"))
+    photo = s._photo().pixels
+    plain = [s.render_layer(photo, k) for k in range(2)]
+    s.set_face_to_face(True)
+    assert s.sandwiched and not s.reversed_film(0) and s.reversed_film(1)
+    turned = [s.render_layer(photo, k) for k in range(2)]
+    assert np.array_equal(turned[0], plain[0])
+    assert np.array_equal(turned[1], plain[1][:, ::-1])  # image, targets and F all turned
+    s.set_layer(1)
+    assert any(line.startswith("Face to face: film 2 reversed.") for line in s.summary())
+    # Only a stack of two: three films stay as they are.
+    s.set_stack(StackPlan.arranged("duplicates", 3))
+    assert not s.sandwiched and not s.reversed_film(1)
+    assert not any(line.startswith("Face to face") for line in s.summary())
+
+
+def test_negative_command_face_to_face(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    session(tmp_path)
+    photo, out = str(tmp_path / "ramp.tif"), tmp_path / "neg.tif"
+    assert main(["negative", photo, "-o", str(out), "--stack", "duplicates"]) == 0
+    plain = tifffile.imread(tmp_path / "neg-2of2.tif")
+    args = ["negative", photo, "-o", str(out), "--stack", "duplicates", "--face-to-face"]
+    assert main(args) == 0
+    assert "film 2 on the tissue ink side up" in capsys.readouterr().out
+    assert np.array_equal(tifffile.imread(tmp_path / "neg-2of2.tif"), plain[:, ::-1])
+    assert main(["negative", photo, "-o", str(out), "--face-to-face"]) != 0
+    three = ["--stack", "duplicates", "--separations", "3", "--face-to-face"]
+    assert main(["negative", photo, "-o", str(out), *three]) != 0
+    assert "stack of 2 films" in capsys.readouterr().err
+
+
 def test_stack_test_compares_on_one_sheet(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

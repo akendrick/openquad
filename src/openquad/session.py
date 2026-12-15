@@ -53,7 +53,7 @@ from openquad.photo import Photo, load_photo
 from openquad.printing import PrintJob, Runner, run_command, send
 from openquad.quadfile import MAX_VALUE
 from openquad.separations import SeparationPlan, coat_image
-from openquad.stacking import StackPlan, stack_image
+from openquad.stacking import FACE_TO_FACE, StackPlan, stack_image
 from openquad.units import box, check, length, size
 
 FALLBACK_PPI = 300.0
@@ -140,6 +140,10 @@ class PrintSession:
     # Or the photo printed as several negatives stacked for one exposure, to build up density.
     # The coats curve then calibrates the whole stack. Only one of the three is set at a time.
     stack: StackPlan | None = None
+    # A stack of two printed face to face: film 2 mirrored, so the films sandwich ink to ink
+    # (film 2 on the tissue ink side up, film 1 on it ink side down). Both images then sit one
+    # film base from the tissue and touch each other. No effect on other stacks.
+    face_to_face: bool = False
     # Or layered: cut-outs nearer than the photo (nearest first), each layer on two films.
     layers: list[Layer] = field(default_factory=list)
     layer_paths: list[Path] = field(default_factory=list)
@@ -334,6 +338,19 @@ class PrintSession:
             self.layers, self.layer_paths = [], []
         self._fit_layers()
 
+    def set_face_to_face(self, on: bool) -> None:
+        """Print a two-film stack face to face: film 2 mirrored, to sandwich ink to ink."""
+        self.face_to_face = on
+
+    @property
+    def sandwiched(self) -> bool:
+        """Whether this is a two-film stack printed face to face."""
+        return self.face_to_face and self.stack is not None and self.stack.count == 2
+
+    def reversed_film(self, layer: int) -> bool:
+        """Whether film `layer` is mirrored beyond the usual setting (film 2 face to face)."""
+        return self.sandwiched and layer == 1
+
     def set_layers(self, paths: list[str | Path]) -> None:
         """Layer the photo in depth: cut-outs of what is nearer, nearest first, each the photo's
         size with everything else transparent (none: no layers)."""
@@ -419,7 +436,7 @@ class PrintSession:
         process = self.layer_process(layer) if separated and layer is not None else None
         return NegativeSettings(
             colour=process.colour if process else self.negative_colour,
-            mirror=self.mirror,
+            mirror=self.mirror != (separated and layer is not None and self.reversed_film(layer)),
             safe_edge=self.safe_edge,
             outline=self.outline,
             guide=self.guide,
@@ -837,6 +854,7 @@ class PrintSession:
                 f"Colour: {self._negative_settings(k).colour}",
                 f"Process curve: {self._layer_process_name(k)}",
                 f"Stack curve: {self.coats_curve_path.name if self.coats_curve_path else 'none'}",
+                *([f"Face to face: film 2 reversed. {FACE_TO_FACE}"] if self.sandwiched else []),
             ]
         if self.layers:
             k, photo = self.layer, self.source.name if self.source else "the photo"

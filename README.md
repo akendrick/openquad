@@ -332,11 +332,20 @@ single exposure, so their densities add up where one film can't hold enough ink.
 own range on the step scale, from full density to clear film, and a strength if it should hold
 back. `duplicates` double every tone, `boost` adds a second negative to the lightest tones only,
 and `split` gives each its own part of the scale. The registration targets are cut clear in
-every negative: the stack is lined up when light shines through all four whole:
+every negative: the stack is lined up when light shines through all four whole.
+
+Two films can also be printed **face to face** (`--face-to-face`; in the app, Face to face
+under Stacked): film 2 is mirrored, so the films sandwich ink to ink, film 2 on the tissue ink
+side up and film 1 on it ink side down. Both images then sit one film base from the tissue,
+equally soft, and touch each other, so they can't shift apart when the light comes in at an
+angle. Stacked the usual way, film 1 touches the tissue and prints sharpest. Pressing ink to
+ink under vacuum and warm UV may stick or lift it: try it on spare films first.
+
 
 ```bash
 openquad negative photo.tif -o neg.tif --process carbon.oqproc --registration --stack boost
 openquad negative photo.tif -o neg.tif --registration --stack 0-30,0-12@80 --overlap 2
+openquad negative photo.tif -o neg.tif --registration --stack duplicates --face-to-face
 openquad stack-test -o test.tif --process carbon.oqproc --photo photo.tif
 #    -> test-1of2.tif, test-2of2.tif: a single negative beside each kind of stack, on one sheet
 openquad stack-test -o big.tif --stack duplicates --stack boost --no-single --width 8.66 --photo photo.tif

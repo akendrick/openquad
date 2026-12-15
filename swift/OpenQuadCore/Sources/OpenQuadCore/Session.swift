@@ -97,6 +97,14 @@ public struct PrintSession: Sendable {
     /// Or the photo printed as several negatives stacked for one exposure, to build up density.
     /// The coats curve then calibrates the whole stack. Only one of the three is set at a time.
     public private(set) var stack: StackPlan?
+    /// A stack of two printed face to face: film 2 mirrored, so the films sandwich ink to ink
+    /// (film 2 on the tissue ink side up, film 1 on it ink side down). Both images then sit one
+    /// film base from the tissue and touch each other. No effect on other stacks.
+    public var faceToFace = false
+    /// Whether this is a two-film stack printed face to face.
+    public var sandwiched: Bool { faceToFace && stack?.count == 2 }
+    /// Whether film `layer` is mirrored beyond the usual setting (film 2 face to face).
+    public func reversedFilm(_ layer: Int) -> Bool { sandwiched && layer == 1 }
     /// Or layered: cut-outs nearer than the photo (nearest first), each layer on two films.
     public private(set) var layers: [Layer] = []
     public private(set) var layerPaths: [URL] = []
@@ -387,7 +395,7 @@ public struct PrintSession: Sendable {
         let colour = separated ? layerProcess(layer!)?.colour ?? negativeColour : negativeColour
         // Targets are clear on every film: coats line up on the first one's print, and a stack is
         // lined up when the light comes through its targets whole.
-        return NegativeSettings(colour: colour, mirror: mirror, safeEdge: safeEdge, front: front, outline: outline,
+        return NegativeSettings(colour: colour, mirror: mirror != (separated && reversedFilm(layer!)), safeEdge: safeEdge, front: front, outline: outline,
                                 guide: guide, registration: registration, label: separated ? layer! + 1 : 0,
                                 clearTargets: separated)
     }
@@ -736,7 +744,7 @@ public struct PrintSession: Sendable {
                 "Colour: \(negativeSettings(layer).colour)",
                 "Process curve: \(layerProcessName(layer))",
                 "Stack curve: \(coatsCurvePath?.lastPathComponent ?? "none")",
-            ]
+            ] + (sandwiched ? ["Face to face: film 2 reversed. \(StackPlan.faceToFace)"] : [])
         }
         if !layers.isEmpty {
             let photo = source?.lastPathComponent ?? "the photo"

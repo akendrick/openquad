@@ -13,6 +13,11 @@ versions follow [Semantic Versioning](https://semver.org/).
   density while the background prints softer. Separations, Split by: Layers in the Mac app;
   `openquad negative --layer CUTOUT`.
 
+- Face to face stacks: a stack of two films can print film 2 mirrored, so the films sandwich
+  ink to ink (film 2 on the tissue ink side up, film 1 on it ink side down). Both images sit
+  one film base from the tissue and touch each other. Face to face under Stacked in the Mac
+  app, kept in saved setups; `openquad negative --stack ... --face-to-face`.
+
 ### Changed
 
 - Registration targets: two on each side, a quarter of the way in, as a disc with a cross

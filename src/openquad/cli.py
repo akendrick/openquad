@@ -107,6 +107,7 @@ from openquad.separations import (
 from openquad.settings import data_dir
 from openquad.stacking import (
     ARRANGEMENTS,
+    FACE_TO_FACE,
     StackPlan,
     stack_image,
     stack_label,
@@ -312,6 +313,12 @@ def build_parser() -> argparse.ArgumentParser:
     seps.add_argument("--layer-process", action="append", default=[], metavar="K=CURVE",
                       help="process curve for negative K alone "
                            "(repeat; the others use --process)")  # fmt: skip
+    seps.add_argument(
+        "--face-to-face",
+        action="store_true",
+        help="with a stack of 2: mirror film 2, to sandwich the films ink to ink "
+        "(film 2 on the tissue ink side up, film 1 on it ink side down)",
+    )
     seps.add_argument("--coats-curve", type=Path, metavar="CURVE",
                       help="the coats calibrated together: a curve read from the chart photo "
                            "printed through every negative, applied before splitting")  # fmt: skip
@@ -1012,6 +1019,8 @@ def _negative(args: argparse.Namespace) -> None:
         if args.splits is not None:
             raise ValueError("--stack and --splits are different things: choose one")
         stack = _stack(args.stack, max(args.separations, 2), args.steps, args.overlap)
+    if args.face_to_face and (stack is None or stack.count != 2):
+        raise ValueError("--face-to-face is for a stack of 2 films: add --stack, 2 negatives")
     plan = None if stack else _separation(args)
     if plan is None and stack is None:
         pixels = process.apply(photo.pixels) if process else photo.pixels
@@ -1038,17 +1047,25 @@ def _negative(args: argparse.Namespace) -> None:
         pixels = curve.apply(pixels) if curve else pixels
         layer = replace(settings, colour=curve.colour if curve else colour, label=k + 1,
                         clear_targets=True)  # fmt: skip
+        if args.face_to_face and k == 1:
+            layer = replace(layer, mirror=not layer.mirror)
         path = args.output.with_name(f"{args.output.stem}-{k + 1}of{layers.count}.tif")
         save_rgb(path, make_negative(pixels, layer, dpi), (dpi, dpi), srgb_profile())
-        print(f"wrote {path} ({band}, {layer.colour}{flip}, {size})")
+        turned = ", face to face" if args.face_to_face and k == 1 else ""
+        print(f"wrote {path} ({band}, {layer.colour}{flip}{turned}, {size})")
+    if args.face_to_face:
+        print(FACE_TO_FACE)
 
 
 def _layered_negative(
     args: argparse.Namespace, photo: Photo, process: ProcessCurve | None,
     settings: NegativeSettings, dpi: float, how: str,
 ) -> None:  # fmt: skip
-    if args.stack or args.splits is not None or args.separations > 1:
-        raise ValueError("--layer makes its own stack: leave out --stack, --splits, --separations")
+    if args.stack or args.splits is not None or args.separations > 1 or args.face_to_face:
+        raise ValueError(
+            "--layer makes its own stack: leave out --stack, --splits, --separations, "
+            "--face-to-face"
+        )
     if len(args.layer) > MAX_FRONT:
         raise ValueError(f"up to {MAX_FRONT} --layer cut-outs, got {len(args.layer)}")
     fronts = [load_layer(path) for path in args.layer]

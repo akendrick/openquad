@@ -134,6 +134,12 @@ struct SeparationControls: View {
         if let plan = model.session.stack {
             StackDiagram(plan: plan, shown: model.session.layer).frame(height: 110)
         }
+        if model.stackRanges.count == 2 {
+            Toggle("Face to face (film 2 reversed)", isOn: Binding(
+                get: { model.session.faceToFace }, set: { model.setFaceToFace($0) }))
+                .help("Mirrors film 2 so the films sandwich ink to ink. Both images sit one film base from the tissue, "
+                      + "equally soft, touching each other. Off: film 1 touches the tissue and prints sharpest.")
+        }
         ForEach(Array(model.stackRanges.enumerated()), id: \.offset) { index, range in
             let ink = CoatsPreview.inks[index % CoatsPreview.inks.count]
             VStack(alignment: .leading, spacing: 6) {
@@ -167,7 +173,9 @@ struct SeparationControls: View {
             saveAllButton
         }
         Text(model.session.registration
-             ? "Print each negative, then stack them, printed sides facing the same way, negative 1 next to the tissue. "
+             ? (model.session.sandwiched
+                ? StackPlan.faceToFace + " "
+                : "Print each negative, then stack them, printed sides facing the same way, negative 1 next to the tissue. ")
                 + "They are lined up when "
                 + "light shines through every cut-out target, sharp and whole."
              : "Turn on registration marks to line the negatives up: they cut two clear targets in each side.")

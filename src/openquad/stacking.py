@@ -44,6 +44,10 @@ from openquad.separations import (
 
 MAX_STACKED = 4
 ARRANGEMENTS = ("duplicates", "boost", "split")
+# How to lay a two-film stack printed face to face (film 2 mirrored), ink to ink.
+FACE_TO_FACE = (
+    "Lay film 2 on the tissue ink side up and film 1 on it ink side down, targets lined up."
+)
 DEFAULT_BLEND = 2.0  # steps of the default scale, for arrangements that stop part way
 # The stack test: inches of heading over each strip, and between strips.
 TEST_HEADING, TEST_GAP = 0.16, 0.06

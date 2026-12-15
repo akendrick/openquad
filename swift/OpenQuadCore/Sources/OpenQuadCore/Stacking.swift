@@ -63,6 +63,9 @@ public enum StackArrangement: String, CaseIterable, Sendable {
 
 public struct StackPlan: Sendable, Equatable {
     public static let maxNegatives = 4
+    /// How to lay a two-film stack printed face to face (film 2 mirrored), ink to ink.
+    public static let faceToFace =
+        "Lay film 2 on the tissue ink side up and film 1 on it ink side down, targets lined up."
     public static let defaultBlend = 2.0
 
     /// The first is the one nearest the paper.

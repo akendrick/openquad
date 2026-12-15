@@ -155,6 +155,12 @@ extension AppModel {
     }
 
     /// How many steps a negative's ends are rounded off over.
+    /// Print a stack of two face to face: film 2 mirrored, to sandwich the films ink to ink.
+    public func setFaceToFace(_ on: Bool) {
+        session.faceToFace = on
+        refreshPreview()
+    }
+
     public func setStackBlend(_ steps: Double) {
         stackBlend = min(max(steps, 0), Double(stackSteps))
         applyStack()
