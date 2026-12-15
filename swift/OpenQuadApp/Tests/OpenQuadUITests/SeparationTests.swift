@@ -305,4 +305,43 @@ struct SeparationTests {
         m.setSeparationOverlap(1)
         #expect(m.currentSetup == nil)
     }
+
+    @Test func printAllSendsEveryFilmInOrder() async {
+        let m = AppModel(settingsURL: folder.appendingPathComponent("settings.json"))
+        m.openPhoto(photo)
+        m.setMode(.negative)
+        m.setPrinter("Epson_ET_2900")
+        m.setSeparationKind(.stacked)
+        m.setLayer(1)
+        nonisolated(unsafe) var titles = [String]()
+        let jobs = await m.printAllDirect { command in
+            titles.append(command[command.firstIndex(of: "-t")! + 1])
+            return (0, "request id is Epson_ET_2900-\(titles.count) (1 file(s))\n", "")
+        }
+        #expect(jobs == ["Epson_ET_2900-1", "Epson_ET_2900-2"] && m.error == nil)
+        #expect(titles.enumerated().allSatisfy { $1.hasSuffix("(negative \($0 + 1) of 2)") })
+        #expect(m.session.layer == 1)  // the one on show stays
+        // One that fails stops the rest, and says so.
+        titles = []
+        let failed = await m.printAllDirect { command in
+            titles.append("")
+            return titles.count == 1 ? (0, "request id is Epson_ET_2900-3 (1 file(s))\n", "") : (1, "", "no such printer")
+        }
+        #expect(failed == ["Epson_ET_2900-3"] && titles.count == 2 && m.error != nil)
+        #expect(m.status?.hasPrefix("Sent 1 of 2 films") == true)
+    }
+
+    @Test func theSwitchAboveThePreviewShowsANegativeOrAllTheCoats() {
+        let m = AppModel(settingsURL: folder.appendingPathComponent("settings.json"))
+        m.openPhoto(photo)
+        m.setMode(.negative)
+        m.setNegativeCount(3)
+        #expect(m.canShowCoats && m.negativeName == "Negative")
+        m.showNegative(-1)
+        #expect(m.showingCoats && m.session.layer == 0)
+        m.showNegative(2)
+        #expect(!m.showingCoats && m.session.layer == 2)
+        m.setSeparationKind(.stacked)  // films are sandwiched: there are no coats to show together
+        #expect(!m.canShowCoats && m.negativeName == "Film")
+    }
 }

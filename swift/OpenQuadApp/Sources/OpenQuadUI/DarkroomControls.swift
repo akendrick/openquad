@@ -16,17 +16,17 @@ struct DarkroomMarks: View {
     let setRegistration: (Bool) -> Void
 
     var body: some View {
-        Toggle("Guide line in black", isOn: Binding(get: { guide }, set: setGuide))
+        Toggle(isOn: Binding(get: { guide }, set: setGuide)) { Noted("Guide line in black", note) }
         Toggle("Registration marks", isOn: Binding(get: { registration }, set: setRegistration))
-        if guide || registration {
-            Text(negative
-                 ? "In black ink in the safe edge, so you can see where the image is under a red safelight (red and orange "
-                    + "negatives all but vanish there). Black blocks UV like the safe edge, so the marks don't print."
-                 : "In black in a \(units.length(Marks.printBorder)) white border round the print, for lining it up in the "
-                    + "darkroom. The border counts towards the print's size.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-        }
+    }
+
+    private var note: String {
+        negative
+            ? "The guide line and registration marks are in black ink in the safe edge, so you can see where the image is "
+                + "under a red safelight (red and orange negatives all but vanish there). Black blocks UV like the safe "
+                + "edge, so the marks don't print."
+            : "The guide line and registration marks are in black in a \(units.length(Marks.printBorder)) white border round "
+                + "the print, for lining it up in the darkroom. The border counts towards the print's size."
     }
 }
 
@@ -101,6 +101,40 @@ struct SheetPreview: View {
                 Text("Choose 1 to 5 colours to see the page.")
                     .font(.callout)
                     .foregroundStyle(.secondary)
+            }
+        }
+    }
+}
+
+/// The front mark on one row: what it is, and Customise… for the rest.
+struct FrontMarkRow: View {
+    let mark: FrontMark
+    let negativeColour: String
+    let set: (FrontMark) -> Void
+    @State private var customising = false
+
+    static func kindName(_ mark: FrontMark) -> String {
+        mark.kind == "double" ? "double F" : mark.kind == "custom" && !mark.text.isEmpty ? "mark \(mark.text)" : "F"
+    }
+
+    private var summary: String {
+        if mark.kind == "double" { return "Double F" }
+        let letter = mark.kind == "custom" && !mark.text.isEmpty ? mark.text : "F"
+        let colour = mark.colour == "white" ? "clear" : mark.colour == "both" ? "black in a clear \(mark.shape)" : "black"
+        return "\(letter), \(mark.corner.replacingOccurrences(of: "-", with: " ")), \(colour)"
+    }
+
+    var body: some View {
+        LabeledContent("Front mark") {
+            HStack {
+                Text(summary).lineLimit(1).truncationMode(.tail)
+                Button("Customise…") { customising = true }
+                    .popover(isPresented: $customising, arrowEdge: .trailing) {
+                        Form { FrontMarkControls(mark: mark, negativeColour: negativeColour, set: set) }
+                            .controlSize(.small)
+                            .formStyle(.grouped)
+                            .frame(width: 340, height: 250)
+                    }
             }
         }
     }

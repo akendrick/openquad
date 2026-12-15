@@ -20,6 +20,14 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- Mac app: a simpler window. The switch above the preview chooses the film or negative shown and
+  printed (and All Coats), with Show Page beside it; **Print All…** prints every negative in
+  order, and Save offers one or all. Explanations are behind an ⓘ beside each control. Mirror
+  and the safe edge are with the negative's other settings; a stack's ranges, blend and step
+  scale are under Adjust ranges; the step test and chart are in one Calibrate menu; the front
+  mark and the position are one row each. Resolution shows only where it can be typed. Printer
+  and Process Calibration share one **Calibrate** tab (⌘4 and ⌘5 still open each).
+
 - Registration targets: two on each side, a quarter of the way in, as a disc with a cross
   through it (reversed inside the disc), so lining up shows a turn as well as a shift. Negative
   numbers carry on between the two top targets.
@@ -329,6 +337,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- Mac app: in a short window the calibration pages scroll, instead of pushing their top (and the
+  Wizard/Advanced choice) out of sight.
 - Colour profiles no longer print gradients with bands. Each entry of the inverse tables was
   searched for on its own, so neighbours could land apart, most of all past the edge of the
   printer's gamut; on the Epson ET-2900 glossy run the RGB sent turned back 129 times along 18

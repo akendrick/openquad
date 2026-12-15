@@ -48,6 +48,11 @@ struct TabsTests {
         #expect(r.process != nil && r.blocking != nil && r.processStep == .blocking)
         r.show(.printerCalibration)
         #expect(r.calibration != nil)
+        r.show(.processCalibration)
+        r.show(.print)
+        #expect(r.calibrationTab == .processCalibration)  // the Calibrate tab goes back to the one used last
+        r.show(.printerCalibration)
+        #expect(r.calibrationTab == .printerCalibration)
         #expect(UserDefaults.standard.string(forKey: AppRoot.tabKey) == "printer-calibration")
         let first = r.calibration
         r.newCalibration()

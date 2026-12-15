@@ -6,7 +6,7 @@ import SwiftUI
 
 public struct GuideView: View {
     /// Raise when the guide changes enough to show it again on launch.
-    public static let version = 32
+    public static let version = 33
     public static let showNotification = Notification.Name("OpenQuadShowGuide")
     /// Shows the walkthroughs beside the tab in front.
     public static let showWalkthroughsNotification = Notification.Name("OpenQuadShowWalkthroughs")
@@ -52,17 +52,18 @@ public struct GuideView: View {
         walkthroughs: [
             Walkthrough(
                 title: "Find your way round",
-                summary: "Five tabs, each keeping its own work while you use the others.",
+                summary: "Four tabs, each keeping its own work while you use the others.",
                 steps: [
                     ("Print (⌘1)", "Prints a photo on paper, toned and calibrated for your printer."),
                     ("Negative (⌘2)", "Makes a digital negative on film for a contact-printing process."),
                     ("Contact Sheet (⌘3)", "Puts up to 16 photos on one sheet, as a print or a negative."),
-                    ("Printer Calibration (⌘4)", "Measures your printer through your scanner and corrects its "
+                    ("Calibrate: Printer (⌘4)", "Measures your printer through your scanner and corrects its "
                         + "greys, so prints come out neutral and evenly toned."),
-                    ("Process Calibration (⌘5)", "Finds the negative colour that blocks UV best for your process, "
+                    ("Calibrate: Process (⌘5)", "The switch at the top of Calibrate changes to it. Finds the negative colour that blocks UV best for your process, "
                         + "then the curve that makes the print's tones land where they should."),
                     ("Switch freely", "Calibrate one printer, print on another and refine a process at the same "
                         + "time; each tab keeps its photo and settings."),
+                    ("ⓘ explains", "An ⓘ beside a control opens a note on what it does and when you'd want it."),
                     ("Walkthroughs", "The Walkthroughs button in the toolbar opens step-by-step help for the "
                         + "tab you're on, beside your work. It stays open as you switch tabs, showing each tab's own."),
                 ]),
@@ -70,7 +71,7 @@ public struct GuideView: View {
                 title: "Your first black-and-white print",
                 summary: "The shortest way from a photo to a good print on paper.",
                 steps: [
-                    ("Calibrate the printer once", "In Printer Calibration, choose the printer, paper and scanner and "
+                    ("Calibrate the printer once", "In Calibrate: Printer, choose the printer, paper and scanner and "
                         + "work through the rounds until both goals are met (see that tab's page). Skip this to print "
                         + "uncorrected; you can calibrate later."),
                     ("Open the photo", "In Print, Open… (⌘O). Colour photos are converted to grey unless you "
@@ -83,7 +84,7 @@ public struct GuideView: View {
                 title: "Your first digital negative",
                 summary: "From a photo to a negative you can contact print.",
                 steps: [
-                    ("Find your blocking colour", "In Process Calibration, print the test sheet on film, expose and "
+                    ("Find your blocking colour", "In Calibrate: Process, print the test sheet on film, expose and "
                         + "develop it as usual, and scan the print. OpenQuad says which colour blocks UV best."),
                     ("Calibrate the process", "In the same tab, print the chart page in that colour, contact print it, "
                         + "scan it and refine until the tones are on target. Use the curve when it's done."),
@@ -127,7 +128,7 @@ public struct GuideView: View {
                     ("Choose toning", "Under Toning and calibration: Neutral, or a duotone such as black and red. "
                         + "Toning isn't remembered, so every photo starts neutral."),
                     ("Check the calibration", "Calibration lists your saved calibrations; Import… adds a file and "
-                        + "Calibrate This Printer… opens Printer Calibration. None (uncorrected) prints as the driver does."),
+                        + "Calibrate This Printer… opens Calibrate. None (uncorrected) prints as the driver does."),
                     ("Choose printer and paper", "Under Printer and size. Picking a printer picks its newest "
                         + "calibration for that paper."),
                     ("Check the size", "With Scale to fill the page on, the photo fills the page inside its margins; "
@@ -143,7 +144,7 @@ public struct GuideView: View {
                     ("Turn on Print in colour", "Under Toning and calibration. The photo keeps its colours and "
                         + "colour profile (sRGB if it has none); toning and calibration are skipped."),
                     ("Choose the profile", "macOS (driver's profile) lets macOS match the colours; one of this "
-                        + "printer's OpenQuad profiles (from Printer Calibration, Colour) converts the photo through it, "
+                        + "printer's OpenQuad profiles (from Calibrate: Printer, Colour) converts the photo through it, "
                         + "and the preview shows it as it will print. Export to ColorSync lets other apps use it."),
                     ("Soft-proof it", "With macOS's profile, Soft-proof with a paper's profile shows on screen what the "
                         + "paper can't hold. It changes only the preview."),
@@ -172,16 +173,16 @@ public struct GuideView: View {
                 title: "Size and place the print",
                 summary: "Exact sizes, turned pages and placing the print by hand.",
                 steps: [
-                    ("Set the resolution yourself", "Turn off Scale to fill the page and type a resolution under the "
-                        + "photo; Photo's Own goes back to the photo's own ppi."),
+                    ("Set the resolution yourself", "Turn off Scale to fill the page and type a Resolution "
+                        + "below it; Photo's Own goes back to the photo's own ppi."),
                     ("Fit within a set size", "Fit within: A set size (e.g. 8 × 10 in) limits the print to that box "
                         + "instead of the page."),
                     ("Turn the page", "Orientation: Landscape turns the page on its side for a wide photo; the print "
                         + "is sent turned to match. Each tab remembers its own."),
                     ("Mirror it", "Mirror flips the photo left to right, for transfers."),
-                    ("Place it on the page", "Position on the page: Preview on the page shows the whole sheet. Drag "
-                        + "the print anywhere inside the margins, or type From the left and From the top; Centre "
-                        + "puts it back."),
+                    ("Place it on the page", "Show Page, above the preview, shows the whole sheet. Drag "
+                        + "the print anywhere inside the margins, or choose Position > Place… for From the left, From "
+                        + "the top and Centre."),
                 ]),
             Walkthrough(
                 title: "Print straight to the printer, or save a file",
@@ -213,12 +214,12 @@ public struct GuideView: View {
                 steps: [
                     ("Open the photo", "Open… (⌘O) or drop it on the preview."),
                     ("Choose a setup or set it up", "Setup switches between saved recipes in one step. Otherwise set "
-                        + "Ink colour and Process curve, which come from Process Calibration (Calibrate a Process… is "
+                        + "Ink colour and Process curve, which come from Calibrate: Process (Calibrate a Process… is "
                         + "in the curve's Choose menu)."),
-                    ("Check the edge", "Under Registration and step wedges: Safe edge is the opaque border that "
+                    ("Check the edge", "Safe edge is the opaque border that "
                         + "keeps light off the tissue round the photo; Outline in black adds a black border between it "
                         + "and the photo."),
-                    ("Mirror if needed", "Mirror (under Printer and size) if the film's printed side must face the "
+                    ("Mirror if needed", "Turn on Mirror if the film's printed side must face the "
                         + "tissue. The F cut into the safe edge reads correctly in the print when the mirror setting "
                         + "was right."),
                     ("Print on film", "Print… on transparency film at 100%, with your usual film settings."),
@@ -230,8 +231,8 @@ public struct GuideView: View {
                     ("Set a size", "Under Printer and size, Fit within: A set size (e.g. 8 × 10 in). That becomes the "
                         + "negative's outer edge, safe edge included, and the photo shrinks to fit."),
                     ("Turn the page if it helps", "Orientation: Landscape for a wide negative."),
-                    ("Place it on the film", "Position on the page: Preview on the page shows the sheet with its "
-                        + "margins dashed. Drag the negative, or step it with From the left and From the top."),
+                    ("Place it on the film", "Show Page, above the preview, shows the sheet with its "
+                        + "margins dashed. Drag the negative, or step it with Position > Place…."),
                     ("Separations stay together", "Every negative of a separation prints in the same place, so they "
                         + "line up."),
                 ]),
@@ -239,21 +240,21 @@ public struct GuideView: View {
                 title: "Stack negatives for more density",
                 summary: "Two or more negatives of one photo, sandwiched for one exposure.",
                 steps: [
-                    ("Open Separations", "Choose Split by: Stacked, and the number of negatives."),
+                    ("Open Separations", "Choose Split by: Stacked, and the number of films."),
                     ("Choose an arrangement", "Duplicates double the density in every tone. Highlight boost adds it only "
                         + "to the lightest tones, where a single negative falls short. Split the scale gives each "
                         + "negative its own part of the tones."),
-                    ("Set where each prints", "Full density at and Clear film from are steps on the tone scale: 0 is the "
+                    ("Set where each prints", "Under Adjust ranges. Full density at and Clear film from are steps on the tone scale: 0 is the "
                         + "lightest tone, where a negative is thickest. The diagram shows how the negatives add up."),
-                    ("Print them", "Turn on registration marks. Choose each negative under Show and print, and print it at "
-                        + "100% with the same settings."),
-                    ("Sandwich them", "Printed sides facing the same way, negative 1 next to the tissue. Over a "
+                    ("Print them", "Turn on registration marks. Print All… prints every film; or choose one above the "
+                        + "preview and Print Film. Print at 100% with the same settings."),
+                    ("Sandwich them", "Printed sides facing the same way, film 1 next to the tissue. Over a "
                         + "light, line up the cut-out targets, two on each side, until each shines through sharp and "
                         + "whole, then tape the edges."),
-                    ("Or face to face", "With two negatives, Face to face prints negative 2 mirrored. Lay it on the "
-                        + "tissue ink side up and negative 1 on it ink side down: the images touch, both one film "
+                    ("Or face to face", "With two films, Face to face prints film 2 mirrored. Lay it on the "
+                        + "tissue ink side up and film 1 on it ink side down: the images touch, both one film "
                         + "from the tissue. Try spare films first, in case the inks stick."),
-                    ("Calibrate the stack", "Use Chart as Photo, print every negative of it, sandwich, make one print, then "
+                    ("Calibrate the stack", "In the Calibrate menu, Use Chart as Photo, print every film of it, sandwich, make one print, then "
                         + "Read Chart Scan…. The stack curve evens out the tones."),
                 ]),
             Walkthrough(
@@ -264,9 +265,9 @@ public struct GuideView: View {
                         + "photo's size, everything else transparent. A soft edge blends into the background."),
                     ("Open Separations", "Open the whole photo, choose Split by: Layers and Choose the Foreground…. "
                         + "Add a second cut-out for a middle layer if you like."),
-                    ("How it prints", "Each layer goes on two negatives, so every tone has two films' density. "
-                        + "Negative 1 carries the foreground, the middle one both, the last the background."),
-                    ("Sandwich them", "Negative 1 against the tissue, printed sides facing the same way. Line up the "
+                    ("How it prints", "Each layer goes on two films, so every tone has two films' density. "
+                        + "Film 1 carries the foreground, the middle one both, the last the background."),
+                    ("Sandwich them", "Film 1 against the tissue, printed sides facing the same way. Line up the "
                         + "cut-out targets, two on each side, until all eight shine through whole."),
                     ("Calibrate", "Calibrate two duplicates (Split by: Stacked) and choose that stack curve here."),
                 ]),
@@ -302,11 +303,11 @@ public struct GuideView: View {
                         + "so the coats add up."),
                     ("Turn on registration marks", "Every negative's targets are cut clear and it's numbered, so the "
                         + "first coat records them. Print the lightest first and line the others up on them."),
-                    ("Test the split", "Use Step Test as Photo and print every negative of it: numbered steps over a "
+                    ("Test the split", "Calibrate > Use Step Test as Photo, and print every negative of it: numbered steps over a "
                         + "gradient show where each band falls and whether the seams show."),
-                    ("Curves per coat", "Each negative can use its own curve. Preview all coats together shows each "
-                        + "coat in its own colour on the photo."),
-                    ("Calibrate the coats together", "Use Chart as Photo, print every negative onto one sheet, scan "
+                    ("Curves per coat", "Each negative can use its own curve. All Coats, above the preview, shows "
+                        + "each coat in its own colour on the photo."),
+                    ("Calibrate the coats together", "Calibrate > Use Chart as Photo, print every negative onto one sheet, scan "
                         + "the print and Read Chart Scan…; the coats curve evens out how the coats add up."),
                 ]),
             Walkthrough(
@@ -319,7 +320,7 @@ public struct GuideView: View {
                         + "Add Coat for up to four, e.g. a lamp black key."),
                     ("Set the saturation", "Above 1 strengthens the photo's colours before the split: cyanotype and "
                         + "gum print duller than a screen, so 1.3 to 1.6 often looks closer."),
-                    ("Preview the print", "Shows the coats stacked as they'll print; colours your pigments can't make "
+                    ("Preview the print", "All Coats, above the preview, shows the coats stacked as they'll print; colours your pigments can't make "
                         + "come out as near as they can."),
                     ("Print and save", "Give each coat its own curve, print them in order on the registration marks, "
                         + "and Save Setup… to keep the coats, saturation and curves."),

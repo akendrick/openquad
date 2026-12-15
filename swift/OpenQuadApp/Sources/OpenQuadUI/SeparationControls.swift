@@ -1,9 +1,9 @@
 // The Negative tab's separations. By tone: how many negatives the photo is split into, where
 // the bands meet (on a step scale) and how much they blend. By colour: each coat's pigment
-// colour, in print order, and how much the photo's colour is strengthened first. Then which
-// negative is shown and printed, any negative's own process curve, and saving them all. Each
-// negative prints in register on one sheet: its registration targets are cut clear so the
-// first coat records them on the paper.
+// colour, in print order, and how much the photo's colour is strengthened first. Stacked and
+// layered: films sandwiched for one exposure. Then the curves, and calibrating them together.
+// Which negative is shown and printed is chosen above the preview (ContentView), and saving and
+// printing them all is at the foot of the sidebar.
 
 import AppKit
 import OpenQuadCore
@@ -12,14 +12,21 @@ import UniformTypeIdentifiers
 
 struct SeparationControls: View {
     @Bindable var model: AppModel
+    /// The stack's ranges, blend and step scale: open when they are the owner's own.
+    @AppStorage("sidebar.ranges") private var openRanges = false
 
     private var count: Int { model.session.negativeCount }
 
     var body: some View {
-        Picker("Split by", selection: Binding(get: { model.separationKind }, set: { model.setSeparationKind($0) })) {
-            ForEach(AppModel.SeparationKind.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+        LabeledContent {
+            Picker("Split by", selection: Binding(get: { model.separationKind }, set: { model.setSeparationKind($0) })) {
+                ForEach(AppModel.SeparationKind.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+        } label: {
+            Noted("Split by", kindNote)
         }
-        .pickerStyle(.segmented)
         switch model.separationKind {
         case .tones: toneRows
         case .colours: colourRows
@@ -28,20 +35,32 @@ struct SeparationControls: View {
         }
     }
 
+    private var kindNote: String {
+        switch model.separationKind {
+        case .tones:
+            "For processes that build their tones up in several coats (gum, multi-coat cyanotype): the photo is split "
+                + "into negatives for its lightest tones, its middle tones and its shadows. Each prints nothing in tones "
+                + "lighter than its band and full strength in darker ones, so the coats add up."
+        case .colours:
+            "One negative for each coat of coloured pigment (tricolour gum, cyanotype under gum). Each prints its coat's "
+                + "share of every colour. Print them in order, each coat in its own pigment."
+        case .stacked:
+            "Negatives of the same photo, sandwiched together for one exposure so their densities add up."
+        case .layers:
+            "The photo in depth: each layer prints on two films, nearer layers on the films nearest the tissue, "
+                + "where they print sharpest. Further back prints softer, like a lens's depth of field."
+        }
+    }
+
+    // MARK: by tone
+
     @ViewBuilder private var toneRows: some View {
         Stepper("Negatives: \(count)", value: Binding(get: { count }, set: { model.setNegativeCount($0) }),
                 in: 1...SeparationPlan.maxNegatives)
-        if count == 1 {
-            Text("For processes that build their tones up in several coats (gum, multi-coat cyanotype): "
-                 + "split the photo into negatives for its lightest tones, its middle tones and its shadows.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-        } else {
+        if count > 1 {
             BandDiagram(splits: model.separationSplits, steps: model.separationSteps,
                         overlap: model.separationOverlap, shown: model.session.layer)
                 .frame(height: 46)
-            Stepper("Step scale: \(model.separationSteps) steps", value: Binding(
-                get: { model.separationSteps }, set: { model.setSeparationSteps($0) }), in: max(2, count)...101)
             ForEach(Array(model.separationSplits.enumerated()), id: \.offset) { index, step in
                 Stepper("Negatives \(index + 1) | \(index + 2) meet at step \(step)", value: Binding(
                     get: { step }, set: { model.setSplit(index, step: $0) }), in: 1...(model.separationSteps - 1))
@@ -49,31 +68,19 @@ struct SeparationControls: View {
             Stepper("Overlap: \(String(format: "%g", model.separationOverlap)) step\(model.separationOverlap == 1 ? "" : "s")", value: Binding(
                 get: { model.separationOverlap }, set: { model.setSeparationOverlap($0) }),
                 in: 0...Double(model.narrowestBand), step: 0.5)
-            layerPicker
-            Toggle("Preview all coats together", isOn: Binding(get: { model.showCoats }, set: { model.setShowCoats($0) }))
-                .help("The photo with each coat in its own colour, as strong as it prints: check where the bands fall "
-                      + "and that the seams blend")
+            Stepper("Step scale: \(model.separationSteps) steps", value: Binding(
+                get: { model.separationSteps }, set: { model.setSeparationSteps($0) }), in: max(2, count)...101)
             curveRow
-            coatsRows
-            HStack {
-                Button("Use Step Test as Photo") { model.openStepTest() }
-                    .help("Numbered steps 0-\(model.separationSteps) over a continuous gradient: print every negative "
-                          + "of it to see where each coat's band falls and whether the seams show.")
-                saveAllButton
-            }
-            registrationNote("Each negative prints nothing in tones lighter than its band and full strength in darker ones, "
-                             + "so the coats add up. Print the lightest first: its clear targets and number expose onto the "
-                             + "paper, and each later negative is lined up on them.")
+            coatsRow
+            registrationRow
         }
     }
+
+    // MARK: layers in depth
 
     @ViewBuilder private var layerRows: some View {
         let layers = model.session.layerPaths
         let photo = model.session.source?.lastPathComponent ?? "the photo"
-        Text("The photo in depth: each layer prints on two negatives, nearer layers on the negatives nearest the tissue, "
-             + "where they print sharpest. Further back prints softer, like a lens's depth of field.")
-            .font(.caption)
-            .foregroundStyle(.secondary)
         ForEach(Array(layers.enumerated()), id: \.offset) { index, url in
             LabeledContent(index == 0 ? "In front" : "Then") {
                 HStack {
@@ -84,44 +91,33 @@ struct SeparationControls: View {
         }
         LabeledContent(layers.isEmpty ? "The photo" : "Behind") { Text(photo).lineLimit(1).truncationMode(.middle) }
         if layers.count < Layering.maxFront {
-            Button(layers.isEmpty ? "Choose the Foreground…" : "Add a Nearer Layer…") {
-                if let url = ContentView.askOpen(types: [.png, .tiff]) { model.addLayer(url) }
+            HStack(spacing: 4) {
+                Button(layers.isEmpty ? "Choose the Foreground…" : "Add a Nearer Layer…") {
+                    if let url = ContentView.askOpen(types: [.png, .tiff]) { model.addLayer(url) }
+                }
+                .disabled(model.session.photo == nil)
+                InfoButton(about: "cut-outs", note: "Save what is nearer from your editor as its own PNG or TIFF: the "
+                           + "photo's size, with everything behind it transparent.")
             }
-            .disabled(model.session.photo == nil)
-            .help("A cut-out of what is nearer: the same size as the photo, transparent everywhere else (PNG or TIFF)")
         }
-        if layers.isEmpty {
-            Text("Save the foreground from your editor as its own PNG or TIFF, the photo's size, with everything "
-                 + "behind it transparent.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-        } else {
-            let fronts = model.session.layers
+        if !layers.isEmpty {
             VStack(alignment: .leading, spacing: 2) {
                 ForEach(0..<count, id: \.self) { film in
-                    Text("Negative \(film + 1)\(film == 0 ? " (on the tissue)" : ""): "
-                         + Layering.filmContents(fronts, film: film, photo: photo))
+                    Text("Film \(film + 1)\(film == 0 ? " (on the tissue)" : ""): "
+                         + Layering.filmContents(model.session.layers, film: film, photo: photo))
                         .font(.caption)
                 }
             }
-            layerPicker
             curveRow
-            coatsRows
-            saveAllButton
-            Text(model.session.registration
-                 ? "Print each negative, then stack them, printed sides facing the same way, negative 1 next to the "
-                    + "tissue. They are lined up when light shines through every cut-out target, sharp and whole."
-                 : "Turn on registration marks to line the negatives up: they cut two clear targets in each side.")
-                .font(.caption)
-                .foregroundStyle(model.session.registration ? Color.secondary : Color.orange)
+            coatsRow
+            registrationRow
         }
     }
 
+    // MARK: stacked
+
     @ViewBuilder private var stackRows: some View {
-        Text("Negatives of the same photo, sandwiched together for one exposure so their densities add up.")
-            .font(.caption)
-            .foregroundStyle(.secondary)
-        Stepper("Negatives: \(model.stackRanges.count)", value: Binding(
+        Stepper("Films: \(model.stackRanges.count)", value: Binding(
             get: { model.stackRanges.count }, set: { model.setStackCount($0) }), in: 2...StackPlan.maxNegatives)
         Picker("Arrangement", selection: Binding(get: { model.stackArrangement }, set: { choice in
             if let choice { model.setStackArrangement(choice) }
@@ -135,16 +131,29 @@ struct SeparationControls: View {
             StackDiagram(plan: plan, shown: model.session.layer).frame(height: 110)
         }
         if model.stackRanges.count == 2 {
-            Toggle("Face to face (film 2 reversed)", isOn: Binding(
-                get: { model.session.faceToFace }, set: { model.setFaceToFace($0) }))
-                .help("Mirrors film 2 so the films sandwich ink to ink. Both images sit one film base from the tissue, "
-                      + "equally soft, touching each other. Off: film 1 touches the tissue and prints sharpest.")
+            Toggle(isOn: Binding(get: { model.session.faceToFace }, set: { model.setFaceToFace($0) })) {
+                Noted("Face to face (film 2 reversed)", "Mirrors film 2 so the films sandwich ink to ink. Both images sit "
+                      + "one film base from the tissue, equally soft, touching each other. Off: film 1 touches the "
+                      + "tissue and prints sharpest.")
+            }
         }
+        DisclosureGroup(isExpanded: $openRanges) {
+            rangeRows
+        } label: {
+            Text("Adjust ranges")
+        }
+        .onAppear { if model.stackArrangement == nil { openRanges = true } }
+        coatsRow
+        registrationRow
+    }
+
+    /// Where each film is at full density and where it is clear, and how their ends blend.
+    @ViewBuilder private var rangeRows: some View {
         ForEach(Array(model.stackRanges.enumerated()), id: \.offset) { index, range in
             let ink = CoatsPreview.inks[index % CoatsPreview.inks.count]
             VStack(alignment: .leading, spacing: 6) {
                 Label {
-                    Text("Negative \(index + 1)").bold()
+                    Text("Film \(index + 1)").bold()
                 } icon: {
                     Image(systemName: "square.fill").foregroundStyle(Color(.sRGB, red: ink.0, green: ink.1, blue: ink.2))
                 }
@@ -158,30 +167,15 @@ struct SeparationControls: View {
         }
         Stepper("Blend: \(String(format: "%g", model.stackBlend)) step\(model.stackBlend == 1 ? "" : "s")", value: Binding(
             get: { model.stackBlend }, set: { model.setStackBlend($0) }), in: 0...Double(model.stackSteps), step: 0.5)
-            .help("Rounds off where a negative starts and stops, so its end doesn't show as a line in the tones")
-        Stepper("Step scale: \(model.stackSteps) steps", value: Binding(
-            get: { model.stackSteps }, set: { model.setStackSteps($0) }), in: StackPlan.maxNegatives...101)
-        Text("Step 0 is the photo's lightest tone, where the negatives are thickest; step \(model.stackSteps) is black, clear film.")
-            .font(.caption)
-            .foregroundStyle(.secondary)
-        layerPicker
-        curveRow
-        coatsRows
-        HStack {
-            Button("Use Step Test as Photo") { model.openStepTest() }
-                .help("Numbered steps 0-\(model.stackSteps) over a continuous gradient, to see what the stack does to each tone")
-            saveAllButton
+            .help("Rounds off where a film starts and stops, so its end doesn't show as a line in the tones")
+        Stepper(value: Binding(get: { model.stackSteps }, set: { model.setStackSteps($0) }), in: StackPlan.maxNegatives...101) {
+            Noted("Step scale: \(model.stackSteps) steps", "Step 0 is the photo's lightest tone, where the films are "
+                  + "thickest; step \(model.stackSteps) is black, clear film.")
         }
-        Text(model.session.registration
-             ? (model.session.sandwiched
-                ? StackPlan.faceToFace + " "
-                : "Print each negative, then stack them, printed sides facing the same way, negative 1 next to the tissue. ")
-                + "They are lined up when "
-                + "light shines through every cut-out target, sharp and whole."
-             : "Turn on registration marks to line the negatives up: they cut two clear targets in each side.")
-            .font(.caption)
-            .foregroundStyle(model.session.registration ? Color.secondary : Color.orange)
+        curveRow
     }
+
+    // MARK: by colour
 
     @ViewBuilder private var colourRows: some View {
         if let photo = model.session.photo, photo.colour == nil {
@@ -198,106 +192,112 @@ struct SeparationControls: View {
                 .disabled(model.colourCoats.count >= ColourSeparation.maxCoats)
             if model.separatingColours { ProgressView().controlSize(.small) }
         }
-        LabeledContent("Saturation") {
+        LabeledContent {
             HStack {
                 Slider(value: Binding(get: { model.colourSaturation }, set: { model.setColourSaturation($0) }),
                        in: 0...ColourSeparation.maxSaturation)
                 Text(String(format: "%.2f", model.colourSaturation)).monospacedDigit().frame(width: 36, alignment: .trailing)
             }
+        } label: {
+            Noted("Saturation", "Above 1 strengthens the photo's colours before they are split, so each coat carries more "
+                  + "of its own colour: for processes that print duller than the photo, like cyanotype and gum. 0 "
+                  + "splits the tones alone.")
         }
-        Text("Above 1 strengthens the photo's colours before they are split, so each coat carries more of its own "
-             + "colour: for processes that print duller than the photo, like cyanotype and gum. 0 splits the tones alone.")
-            .font(.caption)
-            .foregroundStyle(.secondary)
-        layerPicker
-        Toggle("Preview the print (all coats in their colours)", isOn: Binding(get: { model.showCoats }, set: { model.setShowCoats($0) }))
-            .help("The coats stacked as they print, each in its pigment's colour: check the colours before printing film")
         curveRow
-        saveAllButton
-        registrationNote("Each negative prints its coat's share of every colour. Print them in this order, each coat "
-                         + "in its own pigment: the first coat's clear targets expose onto the paper, and each later "
-                         + "negative is lined up on them.")
+        registrationRow
     }
 
-    private var layerPicker: some View {
-        Picker("Show and print", selection: model.binding(\.layer, model.setLayer)) {
-            ForEach(0..<count, id: \.self) { Text("\($0 + 1)").tag($0) }
+    // MARK: rows they share
+
+    /// The marks the negatives are lined up by: how to use them, or a button to turn them on.
+    @ViewBuilder private var registrationRow: some View {
+        if model.session.registration {
+            LabeledContent {
+                Text("On").foregroundStyle(.secondary)
+            } label: {
+                Noted("Registration marks", lineUpNote)
+            }
+        } else {
+            LabeledContent {
+                Button("Turn On") { model.setRegistration(true) }
+            } label: {
+                Label("Registration marks are off", systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+            }
+            .help("The negatives are lined up by targets cut clear in each side")
         }
-        .pickerStyle(.segmented)
     }
 
-    private var saveAllButton: some View {
-        Button("Save All Negatives…", action: saveAll)
-            .disabled(model.session.photo == nil || model.busy || !model.session.separated)
-    }
-
-    private func registrationNote(_ registered: String) -> some View {
-        Text(model.session.registration
-             ? registered
-             : "Turn on registration marks to line the negatives up on one sheet: their targets are cut clear, "
-                + "so the first coat records them on the paper.")
-            .font(.caption)
-            .foregroundStyle(model.session.registration ? Color.secondary : Color.orange)
+    private var lineUpNote: String {
+        switch model.separationKind {
+        case .tones, .colours:
+            "Print the negatives in order, the lightest coat first: its clear targets and number expose onto the paper, and "
+                + "each later negative is lined up on them."
+        case .stacked, .layers:
+            (model.session.sandwiched
+                ? StackPlan.faceToFace
+                : "Print each film, then stack them, printed sides facing the same way, film 1 next to the tissue.")
+                + " They are lined up when light shines through every cut-out target, sharp and whole."
+        }
     }
 
     /// The shown negative's own process curve, or the shared one.
     private var curveRow: some View {
         let layer = model.session.layer
         let own = model.session.layerProcessPaths[layer]
-        return LabeledContent("Curve for negative \(layer + 1)") {
+        return curve("Curve for \(model.negativeName.lowercased()) \(layer + 1)", own, none: "same as above",
+                     clear: { model.setLayerProcess(layer, nil) }) { model.setLayerProcess(layer, $0) }
+    }
+
+    private func curve(_ title: String, _ path: URL?, none: String, clear: @escaping () -> Void,
+                       choose: @escaping (URL) -> Void) -> some View {
+        LabeledContent(title) {
             HStack {
-                Text(own?.lastPathComponent ?? "same as above").foregroundStyle(own == nil ? .secondary : .primary)
-                CurveMenu(model: model) { model.setLayerProcess(layer, $0) }
-                if own != nil { Button("Clear") { model.setLayerProcess(layer, nil) } }
+                Text(path?.deletingPathExtension().lastPathComponent ?? none)
+                    .foregroundStyle(path == nil ? .secondary : .primary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                    .help(path?.lastPathComponent ?? "")
+                CurveMenu(model: model, clear: path == nil ? nil : clear, choose: choose)
             }
         }
     }
 
-    /// Calibrating the stacked coats as one process: print the chart through every negative,
-    /// scan it, read it.
-    @ViewBuilder private var coatsRows: some View {
-        let path = model.session.coatsCurvePath
-        let stacked = model.separationKind == .stacked || model.separationKind == .layers
-        LabeledContent(stacked ? "Stack curve" : "Coats curve") {
-            HStack {
-                Text(path?.lastPathComponent ?? "none").foregroundStyle(path == nil ? .secondary : .primary)
-                CurveMenu(model: model) { model.setCoatsCurve($0) }
-                if path != nil { Button("Clear") { model.setCoatsCurve(nil) } }
+    /// The curve for all of them printed together, and calibrating it: print the chart through
+    /// every negative, scan it, read it.
+    @ViewBuilder private var coatsRow: some View {
+        let films = model.separationKind == .stacked || model.separationKind == .layers
+        curve(films ? "Stack curve" : "Coats curve", model.session.coatsCurvePath, none: "none",
+              clear: { model.setCoatsCurve(nil) }) { model.setCoatsCurve($0) }
+        HStack(spacing: 4) {
+            if model.separationKind != .layers {
+                Menu("Calibrate") {
+                    Button("Use Step Test as Photo") { model.openStepTest() }
+                    Divider()
+                    Button("Use Chart as Photo") { model.openCoatsChart() }
+                    Button("Read Chart Scan…") {
+                        if let url = ContentView.askOpen(types: [.jpeg, .png, .tiff]) { Task { await model.readCoatsScan(url) } }
+                    }
+                    .disabled(model.busy)
+                }
+                .fixedSize()
+                InfoButton(about: "calibrating", note: calibrateNote)
+            } else {
+                Text("Calibrate").foregroundStyle(.secondary)
+                InfoButton(about: "calibrating layers", note: "Calibrate with Split by: Stacked, Duplicates (each part of a "
+                           + "layered print is two films too), and use its stack curve here.")
             }
-        }
-        if model.separationKind == .layers {
-            Text("Calibrate with Split by: Stacked, Duplicates (each part of a layered print is two films too), "
-                 + "and use its stack curve here.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-        } else {
-        HStack {
-            Button("Use Chart as Photo") { model.openCoatsChart() }
-            Button("Read Chart Scan…") {
-                if let url = ContentView.askOpen(types: [.jpeg, .png, .tiff]) { Task { await model.readCoatsScan(url) } }
-            }
-            .disabled(model.busy)
-        }
-        Text(stacked
-             ? "Calibrate the stack as one negative: print the chart through every negative, sandwich them, make one print, "
-                + "scan it and read it. Read a second print to check (each reading builds on the curve in use)."
-             : "Calibrate the coats together: print the chart through every negative onto one sheet, coat by coat, "
-             + "scan the finished print and read it. The coats curve evens out how the coats add up; "
-             + "read a second print to check (each reading builds on the curve in use).")
-            .font(.caption)
-            .foregroundStyle(.secondary)
         }
     }
 
-    private func saveAll() {
-        let panel = NSOpenPanel()
-        panel.canChooseDirectories = true
-        panel.canChooseFiles = false
-        panel.canCreateDirectories = true
-        panel.prompt = "Save Here"
-        panel.message = "Choose a folder for the \(count) negatives."
-        guard panel.runModal() == .OK, let folder = panel.url else { return }
-        Task { await model.saveSeparations(to: folder) }
+    private var calibrateNote: String {
+        let test = "Step test: numbered steps over a continuous gradient, to see what the negatives do to each tone and "
+            + "whether the seams show.\n\n"
+        return test + (model.separationKind == .stacked
+            ? "Chart: print it on every film, sandwich them, make one print, scan it and read it. Read a second print to "
+                + "check (each reading builds on the curve in use)."
+            : "Chart: print it through every negative onto one sheet, coat by coat, scan the finished print and read it. "
+                + "The coats curve evens out how the coats add up. Read a second print to check (each reading builds on "
+                + "the curve in use).")
     }
 }
 

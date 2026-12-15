@@ -2,7 +2,7 @@
 
 Scope: `swift/OpenQuadApp/Sources/OpenQuadUI` (and `OpenQuad/OpenQuadApp.swift`), judged against the macOS Human Interface Guidelines, from the point of view of a photographer at the printer. Read-only review; nothing was changed or printed.
 
-**Status:** written 2026-11-22 against main at `d571f1b`. The top 5 changes below were made in PR 75, with one exception: Registration and step wedges stays one section at the owner's request (finding 2's split was not made). The other findings are still open.
+**Status:** written 2026-11-22 against main at `d571f1b`. The top 5 changes below were made in PR 75, with one exception: Registration and step wedges stays one section at the owner's request (finding 2's split was not made). The tidy-up of 2026-12-15 (see the changelog) then moved the explanations behind ⓘ, merged the calibration tabs and cleared the separations; the rest are still open.
 
 ## How this was done
 

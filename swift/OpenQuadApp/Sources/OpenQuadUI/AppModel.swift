@@ -573,22 +573,49 @@ public final class AppModel {
     /// Print straight to the chosen CUPS printer (lp), as the Python app does; the job id.
     public func printDirect(runner: @escaping Printing.Runner = Printing.runCommand) async -> String? {
         guard canPrint else { return nil }
+        let job = await send([session], runner: runner).first
+        if let job { status = "Sent to \(session.printer ?? "the printer"): job \(job)." }
+        return job
+    }
+
+    /// Print every negative straight to the printer, a job each, in order, all as set now; the
+    /// job ids sent. One that fails stops the rest.
+    @discardableResult
+    public func printAllDirect(runner: @escaping Printing.Runner = Printing.runCommand) async -> [String] {
+        guard canPrint else { return [] }
+        let count = session.negativeCount, name = negativeName.lowercased(), printer = session.printer ?? "the printer"
+        let all = (0..<count).compactMap { layer in
+            var one = session
+            return (try? one.setLayer(layer)).map { one }
+        }
+        let jobs = await send(all, runner: runner)
+        if !jobs.isEmpty {
+            status = "Sent \(jobs.count) of \(count) \(name)s to \(printer): "
+                + "job\(jobs.count == 1 ? "" : "s") \(jobs.joined(separator: ", "))."
+        }
+        return jobs
+    }
+
+    /// Send each session's print to its printer, stopping at the first that fails; the job ids.
+    private func send(_ sessions: [PrintSession], runner: @escaping Printing.Runner) async -> [String] {
         busy = true
         defer { busy = false }
-        let snapshot = session
         nonisolated(unsafe) let runner = runner
+        var jobs = [String]()
         do {
             let scratch = FileManager.default.temporaryDirectory.appendingPathComponent("openquad-print-\(UUID().uuidString)")
             try FileManager.default.createDirectory(at: scratch, withIntermediateDirectories: true)
             defer { try? FileManager.default.removeItem(at: scratch) }  // lp has spooled its own copy
-            let job = try await Task.detached(priority: .userInitiated) { try snapshot.print(scratch: scratch, runner: runner) }.value
-            status = "Sent to \(snapshot.printer ?? "the printer"): job \(job)."
+            for session in sessions {
+                jobs.append(try await Task.detached(priority: .userInitiated) {
+                    try session.print(scratch: scratch, runner: runner)
+                }.value)
+            }
             error = nil
-            return job
         } catch {
             self.error = String(describing: error)
-            return nil
         }
+        return jobs
     }
 
     /// Everything the native print panel needs: the rendered image, its size and a title.

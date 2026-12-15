@@ -44,22 +44,26 @@ struct WizardScaffold<Header: View, Content: View>: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            VStack(alignment: .leading, spacing: 14) {
-                HStack(alignment: .firstTextBaseline) {
-                    Text(title).font(.title2.bold())
-                    Spacer()
-                    header()
-                    Button {
-                        withAnimation(.easeInOut(duration: 0.2)) { logShown.toggle() }
-                    } label: {
-                        Label(logShown ? "Hide Log" : "Show Log", systemImage: "sidebar.right")
+            GeometryReader { window in
+                ScrollView {  // a window shorter than the page scrolls it, rather than pushing its top out of sight
+                    VStack(alignment: .leading, spacing: 14) {
+                        HStack(alignment: .firstTextBaseline) {
+                            Text(title).font(.title2.bold())
+                            Spacer()
+                            header()
+                            Button {
+                                withAnimation(.easeInOut(duration: 0.2)) { logShown.toggle() }
+                            } label: {
+                                Label(logShown ? "Hide Log" : "Show Log", systemImage: "sidebar.right")
+                            }
+                            .help("Show or hide the log of what this wizard did")
+                        }
+                        content()
                     }
-                    .help("Show or hide the log of what this wizard did")
+                    .padding(20)
+                    .frame(maxWidth: .infinity, minHeight: window.size.height, alignment: .topLeading)
                 }
-                content()
             }
-            .padding(20)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             if logShown {
                 Divider()
                 LogDrawer(lines: log)

@@ -1,6 +1,7 @@
-// The window's five tabs: Print, Negative, Contact Sheet, Printer Calibration and
-// Process Calibration. Each keeps its own work while you use the others (calibrate one
-// printer, print on another, refine a process), and results are handed between them.
+// The window's pages: Print, Negative, Contact Sheet, Printer Calibration and Process
+// Calibration, the last two sharing one Calibrate tab. Each keeps its own work while you use
+// the others (calibrate one printer, print on another, refine a process), and results are
+// handed between them.
 
 import AppKit
 import OpenQuadCore
@@ -35,6 +36,9 @@ public enum AppTab: String, CaseIterable, Identifiable, Sendable {
         }
     }
 
+    /// One of the two pages of the Calibrate tab.
+    public var calibrates: Bool { self == .printerCalibration || self == .processCalibration }
+
     /// ⌘1 to ⌘5.
     public var shortcut: KeyEquivalent { KeyEquivalent(Character(String((Self.allCases.firstIndex(of: self) ?? 0) + 1))) }
 }
@@ -60,9 +64,12 @@ public final class AppRoot {
     public var tab: AppTab {
         didSet {
             UserDefaults.standard.set(tab.rawValue, forKey: Self.tabKey)
+            if tab.calibrates { calibrationTab = tab }
             arrived(at: tab)
         }
     }
+    /// What the Calibrate tab opens at: the printer or the process, whichever was there last.
+    public private(set) var calibrationTab = AppTab.printerCalibration
     public let printModel: AppModel
     public let negativeModel: AppModel
     public let contactSheet: ContactSheetModel
@@ -103,6 +110,7 @@ public final class AppRoot {
         workspaceURL = settingsURL.deletingLastPathComponent().appendingPathComponent("workspace.json")
         self.tab = tab ?? UserDefaults.standard.string(forKey: Self.tabKey).flatMap(AppTab.init(rawValue:)) ?? .print
         processMode = UserDefaults.standard.string(forKey: Self.processModeKey).flatMap(ProcessMode.init(rawValue:)) ?? .wizard
+        if self.tab.calibrates { calibrationTab = self.tab }
         if restoreWorkspace { restore() }
         arrived(at: self.tab)
         // The printer calibration can open before the printers are looked up.
@@ -353,7 +361,7 @@ public struct RootView: View {
         }
         .frame(minWidth: walkthroughsShown ? 1100 : 900, minHeight: 620)
         .toolbar {
-            ToolbarItem(placement: .principal) { TabBar(selection: $root.tab) }
+            ToolbarItem(placement: .principal) { TabBar(selection: $root.tab, calibration: root.calibrationTab) }
             ToolbarItem(placement: .primaryAction) {
                 Button { walkthroughsShown.toggle() } label: { Label("Walkthroughs", systemImage: "questionmark.circle") }
                     .help(walkthroughsShown ? "Hide the walkthroughs" : "Step-by-step walkthroughs for this tab, beside it")
@@ -384,49 +392,50 @@ public struct RootView: View {
         case .contactSheet:
             ContactSheetView(model: root.contactSheet) { url, role in root.useContactSheet(url, for: role) }
         case .printerCalibration:
-            if let wizard = root.calibration {
-                CalibrationWizardView(model: wizard) { root.useCalibration($0, scannerHost: wizard.scannerHost) }
-                    .id(ObjectIdentifier(wizard))
-                    .toolbar {
-                        ToolbarItem { Button("New Calibration", action: root.newCalibration).help("Start again for the Print tab's printer and paper") }
-                    }
+            VStack(spacing: 0) {
+                calibrateBar { EmptyView() }
+                if let wizard = root.calibration {
+                    CalibrationWizardView(model: wizard) { root.useCalibration($0, scannerHost: wizard.scannerHost) }
+                        .id(ObjectIdentifier(wizard))
+                }
+            }
+            .toolbar {
+                ToolbarItem { Button("New Calibration", action: root.newCalibration).help("Start again for the Print tab's printer and paper") }
             }
         case .processCalibration:
             VStack(spacing: 0) {
-                HStack(spacing: 16) {
-                    Picker("Mode", selection: $root.processMode) {
-                        ForEach(AppRoot.ProcessMode.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-                    }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
-                    .fixedSize()
-                    .help("The Calibration Wizard takes you through one step at a time; Advanced shows every setting")
+                calibrateBar {
                     if root.processMode == .advanced {
                         Picker("Step", selection: $root.processStep) {
                             ForEach(AppRoot.ProcessStep.allCases, id: \.self) { Text($0.rawValue).tag($0) }
                         }
                         .pickerStyle(.segmented)
                         .labelsHidden()
-                        .frame(maxWidth: 420)
+                        .fixedSize()
                     }
+                    Spacer()
+                    Picker("Mode", selection: $root.processMode) {
+                        ForEach(AppRoot.ProcessMode.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                    }
+                    .fixedSize()
+                    .labelsHidden()
+                    .help("The Calibration Wizard takes you through one step at a time; Advanced shows every setting")
                 }
-                .padding(10)
-                Divider()
                 if root.processMode == .wizard {
                     ProcessGuideView(root: root)
                 } else {
-                switch root.processStep {
-                case .blocking:
-                    if let test = root.blocking {
-                        BlockingTestView(model: test) { root.useBlockingColour($0, scannerHost: test.scannerHost) }
-                            .id(ObjectIdentifier(test))
+                    switch root.processStep {
+                    case .blocking:
+                        if let test = root.blocking {
+                            BlockingTestView(model: test) { root.useBlockingColour($0, scannerHost: test.scannerHost) }
+                                .id(ObjectIdentifier(test))
+                        }
+                    case .curve:
+                        if let wizard = root.process {
+                            ProcessWizardView(model: wizard) { root.useProcess($0, scannerHost: wizard.scannerHost) }
+                                .id(ObjectIdentifier(wizard))
+                        }
                     }
-                case .curve:
-                    if let wizard = root.process {
-                        ProcessWizardView(model: wizard) { root.useProcess($0, scannerHost: wizard.scannerHost) }
-                            .id(ObjectIdentifier(wizard))
-                    }
-                }
                 }
             }
             .toolbar {
@@ -434,33 +443,68 @@ public struct RootView: View {
             }
         }
     }
+
+    /// The top of the Calibrate tab: the printer or the process, then that page's own choices.
+    private func calibrateBar<Choices: View>(@ViewBuilder choices: () -> Choices) -> some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 16) {
+                Picker("Calibrate", selection: $root.tab) {
+                    Text("Printer").tag(AppTab.printerCalibration)
+                    Text("Process").tag(AppTab.processCalibration)
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .fixedSize()
+                .help("Printer: neutral, even tones on paper. Process: the best negative colour and the curve for a "
+                      + "contact-printing process.")
+                choices()
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(10)
+            Divider()
+        }
+    }
 }
 
-/// Five labelled icons, the chosen one highlighted.
+/// Four labelled icons, the chosen one highlighted: the two calibrations share Calibrate.
 struct TabBar: View {
     @Binding var selection: AppTab
+    /// Where Calibrate goes: the calibration opened last.
+    let calibration: AppTab
+
+    private struct Item {
+        let tab: AppTab
+        let title: String
+        let help: String
+    }
+
+    private var items: [Item] {
+        [AppTab.print, .negative, .contactSheet].enumerated().map { Item(tab: $1, title: $1.title, help: "\($1.title) (⌘\($0 + 1))") }
+            + [Item(tab: calibration, title: "Calibrate", help: "Calibrate a printer (⌘4) or a contact-printing process (⌘5)")]
+    }
 
     var body: some View {
+        let items = items
         HStack(spacing: 6) {
-            ForEach(AppTab.allCases) { tab in
-                Button { selection = tab } label: {
+            ForEach(Array(items.enumerated()), id: \.element.title) { n, item in
+                let chosen = selection == item.tab
+                Button { selection = item.tab } label: {
                     VStack(spacing: 2) {
-                        Image(systemName: tab.symbol).font(.system(size: 15))
-                        Text(tab.title).font(.caption)
+                        Image(systemName: item.tab.calibrates ? "slider.horizontal.3" : item.tab.symbol).font(.system(size: 15))
+                        Text(item.title).font(.caption)
                     }
-                    .frame(minWidth: 112)
+                    .frame(minWidth: 100)
                     .padding(.vertical, 3)
                     .contentShape(Rectangle())
-                    .foregroundStyle(selection == tab ? Color.accentColor : .secondary)
-                    .background(selection == tab ? Color.accentColor.opacity(0.14) : .clear,
-                                in: RoundedRectangle(cornerRadius: 6))
+                    .foregroundStyle(chosen ? Color.accentColor : .secondary)
+                    .background(chosen ? Color.accentColor.opacity(0.14) : .clear, in: RoundedRectangle(cornerRadius: 6))
                 }
                 .buttonStyle(.plain)
-                .help("\(tab.title) (⌘\(AppTab.allCases.firstIndex(of: tab)! + 1))")
+                .help(item.help)
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel(tab.title)
-                .accessibilityHint("Tab \(AppTab.allCases.firstIndex(of: tab)! + 1) of \(AppTab.allCases.count)")
-                .accessibilityAddTraits(selection == tab ? .isSelected : [])
+                .accessibilityLabel(item.title)
+                .accessibilityHint("Tab \(n + 1) of \(items.count)")
+                .accessibilityAddTraits(chosen ? .isSelected : [])
             }
         }
     }

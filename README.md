@@ -49,7 +49,7 @@ opens on first launch (and later from **Help** or the **?** button).
 - **Darkroom marks:** the guide line and registration marks (Registration, in the Print and
   Negative tabs and both calibration wizards). Can you see and line up a red or orange negative
   under your safelight?
-- **Tabs:** Print, Negative, Contact Sheet, Printer Calibration and Process Calibration each keep
+- **Tabs:** Print, Negative, Contact Sheet and Calibrate (Printer or Process) each keep
   their own work. Does moving between them while working feel natural?
 - **The guide:** is anything unclear or missing?
 
@@ -191,7 +191,7 @@ openquad profile refine mg3600-run        # if the goals weren't met: builds mg3
 Everything for the run (profiles, pages, scans, measurements, reports) stays in its folder, with
 a `run.json` log of the rounds.
 
-The Mac app does all of this in Printer Calibration: choose **Colour prints** at setup (and a
+The Mac app does all of this in Calibrate: Printer: choose **Colour prints** at setup (and a
 scanner model, added from the file `scanner-profile` wrote), then print the target, scan it,
 print the verification pages and refine, round by round. In the Print tab, a colour print's
 **Profile** picker offers this printer's OpenQuad profiles: the photo is converted through the
@@ -235,7 +235,7 @@ another corner; `--front-colour black` puts it in black ink (it shows on the fil
 safelight but doesn't print), and `both` puts a black mark inside a clear shape (`--front-shape`
 square, circle or triangle); `--double-front` makes two, an F top left cut clear and one bottom
 left in black; `--front-text` uses up to two characters of your own, emoji too, in place of the
-F. In the app it's the **Front Indication Mark** menu under Registration and step wedges.
+F. In the app it's **Front mark** under Registration and step wedges: Customise… opens the choices.
 
 Red and orange negatives are hard to see under a red safelight: `--guide` adds a black line round
 the image and `--registration` adds targets and corner crop marks, all in black ink in the safe
@@ -248,12 +248,12 @@ openquad target --kind blocking --size 5x7 --guide -o blocking.tif
 ```
 
 To put a negative somewhere other than the middle of the sheet (several on one sheet of film,
-say), turn on **Preview on the page** under Page in the Negative tab: it shows the whole sheet
-with its margins dashed, and you drag the negative where you want it (or step it with From the
-left and From the top). It stays inside the margins, and every negative of a separation prints
+say), turn on **Show Page** above the preview: it shows the whole sheet with its margins
+dashed, and you drag the negative where you want it (or step it with **Place…**, beside Position
+under Printer and size). It stays inside the margins, and every negative of a separation prints
 in the same place.
 
-In the app, the Process Calibration tab does the same. **Calibration Wizard** takes you from the
+In the app, Calibrate: Process does the same. **Calibration Wizard** takes you from the
 blocking test to a finished curve one step at a time, with a button for each next step. **Advanced**
 shows every setting at once. Test sheets print on the Negative tab's paper.
 
@@ -321,10 +321,12 @@ openquad negative photo.tif -o gum.tif --process gum.oqproc --registration \
     --separations 3 --splits 10,20 --overlap 1 --coats-curve coats.oqproc
 ```
 
-The app has the same under the Negative tab's Separations section: a diagram of the bands, "Use
-Step Test as Photo", and for the coats "Use Chart as Photo", "Read Chart Scan…" and the coats curve.
+The app has the same under the Negative tab's Separations section: a diagram of the bands, the
+coats curve, and a Calibrate menu with "Use Step Test as Photo", "Use Chart as Photo" and "Read
+Chart Scan…". The switch above the preview chooses which negative is shown and printed; **Print
+All…** prints them one after the other.
 Every curve chooser lists the curves OpenQuad already has (saved setups, the latest round of each
-process calibration, coats curves) as well as Other File…. "Preview all coats together" shows each coat
+process calibration, coats curves) as well as Other File…. "All Coats", above the preview, shows each coat
 in its own colour on the photo, and a saved setup keeps the whole separation with its curves.
 
 **Stacked** negatives are different: several negatives of one photo, sandwiched together for a

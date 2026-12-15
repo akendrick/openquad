@@ -19,7 +19,7 @@ public struct ContentView: View {
     @AppStorage("sidebar.marks") private var openMarks = false
     @AppStorage("sidebar.page") private var openPage = true
     @AppStorage("sidebar.wedges") private var openWedges = false
-    @AppStorage("sidebar.position") private var openPosition = false
+    @State private var positioning = false
     /// Switch to another tab (e.g. to calibrate).
     let goTo: (AppTab) -> Void
 
@@ -83,11 +83,7 @@ public struct ContentView: View {
                                open: $openPage) {
                     printerAndPaper
                     sizeControls
-                    DisclosureGroup(isExpanded: $openPosition) {
-                        placementControls
-                    } label: {
-                        Text("Position on the page")
-                    }
+                    positionRow
                 }
                 FoldingSection(title: "Registration and step wedges", summary: registrationSummary, open: $openMarks) {
                     registrationOptions
@@ -126,21 +122,40 @@ public struct ContentView: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal)
             }
-            HStack {
+            printRow.padding()
+        }
+    }
+
+    /// Save and print: the one negative (or the print), and with a separation or a stack, all of them.
+    private var printRow: some View {
+        let separated = model.session.separated
+        return HStack {
+            if separated {
+                Menu("Save") {
+                    Button("\(model.negativeName) \(model.session.layer + 1)…", action: savePrintFile)
+                    Button("All \(model.session.negativeCount) \(model.negativeName)s…", action: saveAll)
+                }
+                .fixedSize()
+                .disabled(model.session.photo == nil || model.busy)
+            } else {
                 Button("Save Print File…", action: savePrintFile)
                     .disabled(model.session.photo == nil || model.busy)
-                Spacer()
-                if model.busy {
-                    ProgressView().controlSize(.small)
-                    Text("Working…").font(.callout).foregroundStyle(.secondary)
-                }
-                Button("Print…", action: printPhoto)
-                    .keyboardShortcut("p")
-                    .buttonStyle(.borderedProminent)
-                    .disabled(!model.canPrint)
-                    .help(printBlockedReason ?? "Print this photo")
             }
-            .padding()
+            Spacer()
+            if model.busy {
+                ProgressView().controlSize(.small)
+                if !separated { Text("Working…").font(.callout).foregroundStyle(.secondary) }
+            }
+            if separated {
+                Button("Print All…", action: printAll)
+                    .disabled(!model.canPrint)
+                    .help("Print all \(model.session.negativeCount) \(model.negativeName.lowercased())s, one after the other")
+            }
+            Button(separated ? "Print \(model.negativeName) \(model.session.layer + 1)…" : "Print…", action: printPhoto)
+                .keyboardShortcut("p")
+                .buttonStyle(.borderedProminent)
+                .disabled(!model.canPrint)
+                .help(printBlockedReason ?? (separated ? "Print the one in the preview" : "Print this photo"))
         }
     }
 
@@ -165,34 +180,28 @@ public struct ContentView: View {
                     Text("TIFF, PNG, JPEG, JPEG 2000 or GIMP XCF")
                 }
             }
-            if let resolution = model.resolution { resolutionRows(resolution) }
             ForEach(model.session.notes, id: \.self) { note in
                 Text(note).font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
             }
         }
     }
 
-    /// The resolution the print is made at, typed here when Fit to page is off, and the
-    /// photo's own beside it.
-    @ViewBuilder private func resolutionRows(_ resolution: Double) -> some View {
+    /// The resolution the print is made at, typed when Scale to fill the page is off.
+    private func resolutionRow(_ resolution: Double) -> some View {
         LabeledContent("Resolution") {
             HStack(spacing: 4) {
-                if !model.session.fit && model.session.ppi != nil {
+                if model.session.ppi != nil {
                     Button("Photo's Own") { model.setPPI(nil) }
+                        .help(model.photoResolutionDescription ?? "")
                 }
                 TextField("Resolution", value: Binding(get: { (resolution * 10).rounded() / 10 }, set: { model.setPPI($0) }),
                           format: .number.precision(.fractionLength(0...1)))
                     .labelsHidden()
                     .frame(width: 64)
                     .multilineTextAlignment(.trailing)
-                    .disabled(model.session.fit)
-                    .help(model.session.fit ? "Scale to fill the page (under Printer and size) sets the resolution; turn it off to type one."
-                                            : "The resolution the print is made at")
+                    .help("The resolution the print is made at")
                 Text("ppi")
             }
-        }
-        if !model.session.fit, let own = model.photoResolutionDescription {
-            LabeledContent("Photo's own") { Text(own).multilineTextAlignment(.trailing) }
         }
     }
 
@@ -200,8 +209,7 @@ public struct ContentView: View {
     /// or through the process curve), and for a colour print the colour gamut wedge.
     @ViewBuilder private var wedgeControls: some View {
         let negative = model.session.negative
-        Toggle(negative ? "Grey step wedge" : "Grey step wedge",
-               isOn: model.binding(\.wedge, model.setWedge))
+        Toggle(isOn: model.binding(\.wedge, model.setWedge)) { Noted("Grey step wedge", wedgeNote) }
         if model.session.wedge {
             if model.session.wedgeStyle != "chartthrob" {
                 Picker("Steps", selection: model.binding(\.wedgeSteps, model.setWedgeSteps)) {
@@ -237,24 +245,30 @@ public struct ContentView: View {
                 Toggle("Create wedge separately", isOn: model.binding(\.wedgeSeparate, model.setWedgeSeparate))
             }
         }
-        Text(negative
-             ? "Paper white to full black, made into a negative with the same process curve. With a colour background the "
+    }
+
+    private var wedgeNote: String {
+        model.session.negative
+            ? "Paper white to full black, made into a negative with the same process curve. With a colour background the "
                 + "space is opaque like the safe edge (clear film if made separately, when the wedge has its own safe edge); "
                 + "or make it black or white."
-             : "Paper white to full black, toned and calibrated like the photo, to check every tone"
-                + (model.session.printsColour ? "; the colour wedge is 31 hues as a tint, the full colour and a shade." : "."))
-            .font(.caption)
-            .foregroundStyle(.secondary)
+            : "Paper white to full black, toned and calibrated like the photo, to check every tone"
+                + (model.session.printsColour ? "; the colour wedge is 31 hues as a tint, the full colour and a shade." : ".")
+    }
+
+    private var mirrorToggle: some View {
+        Toggle("Mirror (flip left to right)", isOn: model.binding(\.mirror, model.setMirror))
     }
 
     @ViewBuilder private var printerAndPaper: some View {
-        Toggle("Mirror (flip left to right)", isOn: model.binding(\.mirror, model.setMirror))
-        Picker("Printer", selection: model.binding(\.printer, model.setPrinter)) {
+        Picker(selection: model.binding(\.printer, model.setPrinter)) {
             Text("Ask each time (print panel)").tag(String?.none)
             ForEach(model.printers, id: \.self) { Text($0.replacingOccurrences(of: "_", with: " ")).tag(String?.some($0)) }
             if let printer = model.session.printer, !model.printers.contains(printer) {
                 Text(printer.replacingOccurrences(of: "_", with: " ")).tag(String?.some(printer))
             }
+        } label: {
+            if let note = printerNote { Noted("Printer", note) } else { Text("Printer") }
         }
         Picker("Paper", selection: model.binding(\.paper, model.setPaper)) {
             ForEach(paperOrder, id: \.self) { Text($0).tag($0) }
@@ -264,18 +278,18 @@ public struct ContentView: View {
             Label("Landscape", systemImage: "rectangle").tag(true)
         }
         .pickerStyle(.segmented)
-        if model.session.printer == nil {
-            Text("Media type and quality are set in the print panel (Media & Quality). Choose the same every time.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-        } else if model.printerMedia == nil && model.printerQuality == nil {
-            Text("This printer has no media type or quality settings OpenQuad can set: it prints with its own.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-        } else {
+        if model.session.printer != nil {
             if let media = model.printerMedia { printerOptionPicker("Media type", media) }
             if let quality = model.printerQuality { printerOptionPicker("Quality", quality) }
         }
+    }
+
+    private var printerNote: String? {
+        if model.session.printer == nil {
+            return "Media type and quality are set in the print panel (Media & Quality). Choose the same every time."
+        }
+        return model.printerMedia == nil && model.printerQuality == nil
+            ? "This printer has no media type or quality settings OpenQuad can set: it prints with its own." : nil
     }
 
     /// One of the printer's own settings, remembered for the printer; "Printer default" leaves it to the driver.
@@ -288,27 +302,41 @@ public struct ContentView: View {
         }
     }
 
-    /// Fit or a set resolution, and the size that makes. The photo's own resolution is shown
-    /// as soon as it's open, so you know what "the photo's own" means.
+    /// Fit or a set resolution, and the size that makes.
     @ViewBuilder private var sizeControls: some View {
         Toggle("Scale to fill the page (\(model.units.length(model.session.margin)) margins)",
                isOn: model.binding(\.fit, model.setFit))
-        if model.session.fit { fitWithin }
+        if model.session.fit {
+            fitWithin
+        } else if let resolution = model.resolution {
+            resolutionRow(resolution)
+        }
         if !model.sizeDescription.isEmpty {
             LabeledContent("Print size") { Text(model.sizeDescription).multilineTextAlignment(.trailing) }
+        }
+        if !model.session.negative { mirrorToggle }
+    }
+
+    private var positionRow: some View {
+        LabeledContent("Position") {
+            HStack {
+                Text(model.positionDescription).multilineTextAlignment(.trailing)
+                Button("Place…") { positioning = true }
+                    .disabled(model.session.photo == nil)
+                    .popover(isPresented: $positioning, arrowEdge: .trailing) {
+                        VStack(alignment: .leading, spacing: 10) { placementControls }
+                            .controlSize(.small)
+                            .padding(14)
+                            .frame(width: 280)
+                    }
+            }
         }
     }
 
     /// Where the negative goes on the page: centred, or moved (by dragging it on the page
     /// preview, or step by step here). Every negative of a separation prints in the same place.
     @ViewBuilder private var placementControls: some View {
-        Toggle("Preview on the page", isOn: Binding(get: { model.showOnPage }, set: { model.setShowOnPage($0) }))
-        LabeledContent("Position") {
-            HStack {
-                Text(model.positionDescription).multilineTextAlignment(.trailing)
-                if model.session.placement != nil { Button("Centre") { model.setPlacement(nil) } }
-            }
-        }
+        Text("Position on the page").font(.headline)
         if let layout = model.pageLayout, model.session.photo != nil {
             let (paperWidth, paperHeight) = layout.paper, negative = layout.negative
             let maxLeft = paperWidth - layout.margin - negative.width, maxTop = paperHeight - layout.margin - negative.height
@@ -317,6 +345,11 @@ public struct ContentView: View {
                               inchStep: 0.125, mmStep: 1, units: model.units) { model.setPlacement((Double($0), Double(negative.minY))) }
                 LengthStepper(title: "From the top", inches: negative.minY, range: layout.margin...max(layout.margin, maxTop),
                               inchStep: 0.125, mmStep: 1, units: model.units) { model.setPlacement((Double(negative.minX), Double($0))) }
+                Button("Centre") { model.setPlacement(nil) }
+                    .disabled(model.session.placement == nil)
+                Text("Or choose Show Page above the preview and drag it.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             } else {
                 Text("It fills the page inside its margins, so it prints centred.")
                     .font(.caption)
@@ -334,7 +367,7 @@ public struct ContentView: View {
         }
         if let size = model.session.maxSize {
             let units = model.units
-            LabeledContent(model.session.negative ? "Outer size" : "Size") {
+            LabeledContent {
                 HStack(spacing: 6) {
                     TextField("Width", value: Binding(get: { units.fromInches(size.0) },
                                                       set: { model.setMaxSize((units.toInches($0), size.1)) }),
@@ -358,13 +391,12 @@ public struct ContentView: View {
                     .fixedSize()
                 }
                 .labelsHidden()
+            } label: {
+                Noted(model.session.negative ? "Outer size" : "Size", model.session.negative
+                      ? "The negative's outer edge, safe edge included: the photo shrinks to fit inside it (e.g. your tissue). "
+                        + "It turns to match the photo, and never goes past the page's margins."
+                      : "The image fits inside this size (turned to match the photo), and never goes past the page's margins.")
             }
-            Text(model.session.negative
-                 ? "The negative's outer edge, safe edge included: the photo shrinks to fit inside it (e.g. your tissue). "
-                    + "It turns to match the photo, and never goes past the page's margins."
-                 : "The image fits inside this size (turned to match the photo), and never goes past the page's margins.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
         }
     }
 
@@ -379,30 +411,33 @@ public struct ContentView: View {
     /// A colour print: no toning or grey calibration. Through an OpenQuad printer profile, or
     /// macOS matches the colours to the printer.
     @ViewBuilder private var colourControls: some View {
-        Picker("Profile", selection: Binding(get: { model.currentColourProfile?.url }, set: { model.setColourProfile($0) })) {
+        Picker(selection: Binding(get: { model.currentColourProfile?.url }, set: { model.setColourProfile($0) })) {
             Text("macOS (driver's profile)").tag(URL?.none)
             ForEach(model.colourProfileChoices) { Text($0.label).tag(URL?.some($0.url)) }
+        } label: {
+            Noted("Profile", profileNote)
         }
-        if let current = model.currentColourProfile {
-            let how = current.viaPanel ? "the print panel" : "printing straight to the printer"
-            Text("The photo is converted through this profile (made for \(how)) and sent as the colour target was. "
-                 + "The preview shows it as it will print.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
+        if model.currentColourProfile != nil {
             HStack {
                 Button("Export to ColorSync") { model.exportColourProfile() }
                     .help("Copy it to ~/Library/ColorSync/Profiles so other apps can print or soft-proof with it")
                 Button("Calibrate Colour…") { goTo(.printerCalibration) }
             }
         } else {
-            Text("The photo keeps its colours and its own colour profile (sRGB if it has none). Choose the printer's "
-                 + "paper type or profile in the print panel: macOS colour-manages the print.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
             proofControls
             Button("Calibrate Colour…") { goTo(.printerCalibration) }
                 .help("Make an OpenQuad profile for this printer and paper (choose Colour in the wizard)")
         }
+    }
+
+    private var profileNote: String {
+        guard let current = model.currentColourProfile else {
+            return "The photo keeps its colours and its own colour profile (sRGB if it has none). Choose the printer's "
+                + "paper type or profile in the print panel: macOS colour-manages the print."
+        }
+        let how = current.viaPanel ? "the print panel" : "printing straight to the printer"
+        return "The photo is converted through this profile (made for \(how)) and sent as the colour target was. "
+            + "The preview shows it as it will print."
     }
 
     @ViewBuilder private var proofControls: some View {
@@ -503,51 +538,48 @@ public struct ContentView: View {
                           calibrate: { goTo(.processCalibration) }) { model.setProcess($0) }
             }
         }
+        mirrorToggle
+        negativeEdges
     }
 
-    /// A negative's safe edge and outline, and whether the marks' border fits within the
-    /// printable area with the photo: set once per process, then left alone.
+    /// The front mark (on a negative), and whether the marks' border fits within the printable area.
     @ViewBuilder private var registrationOptions: some View {
-        if model.session.negative { negativeEdges }
-        Toggle("Keep marks inside the printable area", isOn: model.binding(\.marksInFit, model.setMarksInFit))
-        if !model.session.marksInFit {
-            Text(model.session.negative
-                 ? "The photo fits the page on its own; the safe edge, outline and marks lie outside it, in the margins."
-                 : "The photo fits the page on its own; the guide line and registration marks lie outside it, in the margins.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
+        if model.session.negative {
+            FrontMarkRow(mark: model.session.front, negativeColour: model.session.negativeColour, set: model.setFrontMark)
+        }
+        Toggle(isOn: model.binding(\.marksInFit, model.setMarksInFit)) {
+            Noted("Keep marks inside the printable area", "Off: the photo fits the page on its own, and "
+                  + (model.session.negative ? "the safe edge, outline and marks lie" : "the guide line and registration marks lie")
+                  + " outside it, in the margins.")
         }
     }
 
     @ViewBuilder private var negativeEdges: some View {
         LengthStepper(title: "Safe edge", inches: model.session.safeEdge, range: 0...2, inchStep: 0.05, mmStep: 1,
                       units: model.units) { model.setSafeEdge($0) }
-        Toggle("Outline in black", isOn: Binding(get: { model.session.outline > 0 }, set: { model.setOutline($0) }))
+        Toggle(isOn: Binding(get: { model.session.outline > 0 }, set: { model.setOutline($0) })) {
+            Noted("Outline in black", "A black border inside the safe edge, so photos with white or light edges still print with a frame.")
+        }
         if model.session.outline > 0 {
             LengthStepper(title: "Outline width", inches: model.outlineSize, range: 0.01...1, inchStep: 0.01, mmStep: 0.5,
                           units: model.units) { model.setOutlineSize($0) }
-            Text("A black border inside the safe edge, so photos with white or light edges still print with a frame.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
         }
-        FrontMarkControls(mark: model.session.front, negativeColour: model.session.negativeColour, set: model.setFrontMark)
     }
 
     // MARK: what a closed section shows in its header
 
     private var negativeSummary: String {
         let curve = model.session.processPath?.deletingPathExtension().lastPathComponent
-        return [model.currentSetup?.name, model.session.negativeColour.capitalized, curve].compactMap { $0 }.joined(separator: ", ")
+        return [model.currentSetup?.name, model.session.negativeColour.capitalized, curve, model.session.mirror ? "mirrored" : nil,
+                "\(model.units.length(model.session.safeEdge)) edge", model.session.outline > 0 ? "outlined" : nil]
+            .compactMap { $0 }.joined(separator: ", ")
     }
 
-    /// Mirror, safe edge and outline (on a negative), then the darkroom marks.
+    /// The front mark (on a negative), then the darkroom marks and the wedge.
     private var registrationSummary: String {
         var set = [String]()
         if model.session.negative {
-            set.append("\(model.units.length(model.session.safeEdge)) edge")
-            if model.session.outline > 0 { set.append("outlined") }
-            let front = model.session.front
-            set.append(front.kind == "double" ? "double F" : front.kind == "custom" && !front.text.isEmpty ? "mark \(front.text)" : "F")
+            set.append(FrontMarkRow.kindName(model.session.front))
         }
         if model.session.guide { set.append("guide line") }
         if model.session.registration { set.append("marks") }
@@ -573,7 +605,7 @@ public struct ContentView: View {
     private var pageSummary: String {
         let media = model.printerMedia.flatMap { option in model.session.printerOptions[option.keyword].map(option.name(of:)) }
         return [model.session.paper + (model.session.landscape ? " landscape" : ""), model.session.printer?.replacingOccurrences(of: "_", with: " "), media,
-                model.session.mirror ? "mirrored" : nil]
+                model.session.mirror && !model.session.negative ? "mirrored" : nil]
             .compactMap { $0 }.joined(separator: ", ")
     }
 
@@ -584,6 +616,41 @@ public struct ContentView: View {
     // MARK: the preview
 
     private var previewPane: some View {
+        VStack(spacing: 0) {
+            if model.session.photo != nil {
+                previewBar
+                Divider()
+            }
+            previewImage
+        }
+    }
+
+    /// Above the preview: which negative is shown (and printed), and the whole page or just the image.
+    private var previewBar: some View {
+        HStack {
+            if model.session.separated {
+                Picker("Show", selection: Binding(get: { model.showingCoats ? -1 : model.session.layer }, set: model.showNegative)) {
+                    ForEach(0..<model.session.negativeCount, id: \.self) { Text("\(model.negativeName) \($0 + 1)").tag($0) }
+                    if model.canShowCoats { Text("All Coats").tag(-1) }
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .fixedSize()
+                .help("The one shown is the one Print \(model.negativeName) prints"
+                      + (model.canShowCoats ? ". All Coats shows them together, each in its own colour." : ""))
+            }
+            Spacer()
+            Toggle("Show Page", isOn: Binding(get: { model.showOnPage }, set: { model.setShowOnPage($0) }))
+                .toggleStyle(.button)
+                .help("The whole sheet with its margins dashed: drag the image to move it")
+        }
+        .controlSize(.small)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 7)
+        .background(.bar)
+    }
+
+    private var previewImage: some View {
         ZStack {
             Color(nsColor: .underPageBackgroundColor)
             if let image = model.preview {
@@ -632,6 +699,41 @@ public struct ContentView: View {
         panel.nameFieldStringValue = (model.session.source?.deletingPathExtension().lastPathComponent ?? "print") + "-print.tif"
         guard panel.runModal() == .OK, let url = panel.url else { return }
         Task { await model.savePrintFile(url) }
+    }
+
+    private func saveAll() {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.canCreateDirectories = true
+        panel.prompt = "Save Here"
+        panel.message = "Choose a folder for the \(model.session.negativeCount) \(model.negativeName.lowercased())s."
+        guard panel.runModal() == .OK, let folder = panel.url else { return }
+        Task { await model.saveSeparations(to: folder) }
+    }
+
+    /// Every negative, one after the other: a job each straight to the printer, or the print panel for each.
+    private func printAll() {
+        let count = model.session.negativeCount, name = model.negativeName.lowercased()
+        if model.session.printer != nil {
+            guard confirm("Print all \(count) \(name)s?",
+                          (["One job for each \(name), in order. Load \(count) sheets, or add each as the printer asks."]
+                           + model.summary.filter { !$0.hasPrefix("This negative:") } + model.printerOptionLines).joined(separator: "\n")) else { return }
+            Task { await model.printAllDirect() }
+            return
+        }
+        Task {
+            let shown = model.session.layer
+            for layer in 0..<count {
+                model.showNegative(layer)
+                guard let (image, width, height, paper, title) = await model.printRequest(),
+                      let operation = NativePrint.operation(for: image, widthInches: width, heightInches: height,
+                                                            paper: paper, landscape: model.session.landscape, title: title,
+                                                            iccProfile: model.session.printProfile()),
+                      operation.run() else { break }  // cancelled: the rest aren't offered
+            }
+            model.showNegative(shown)
+        }
     }
 
     private func printPhoto() {

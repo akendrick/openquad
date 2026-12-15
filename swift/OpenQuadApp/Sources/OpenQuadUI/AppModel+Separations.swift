@@ -154,13 +154,13 @@ extension AppModel {
         applyStack()
     }
 
-    /// How many steps a negative's ends are rounded off over.
     /// Print a stack of two face to face: film 2 mirrored, to sandwich the films ink to ink.
     public func setFaceToFace(_ on: Bool) {
         session.faceToFace = on
         refreshPreview()
     }
 
+    /// How many steps a negative's ends are rounded off over.
     public func setStackBlend(_ steps: Double) {
         stackBlend = min(max(steps, 0), Double(stackSteps))
         applyStack()
@@ -258,7 +258,20 @@ extension AppModel {
     }
 
     /// The preview is the coats map rather than a negative.
-    public var showingCoats: Bool { showCoats && session.negative && session.separated && session.stack == nil && session.layers.isEmpty }
+    public var showingCoats: Bool { showCoats && canShowCoats }
+
+    /// The coats can be shown together: they print over each other, unlike sandwiched films.
+    public var canShowCoats: Bool { session.negative && session.separated && session.stack == nil && session.layers.isEmpty }
+
+    /// What one of the separation is called: films are sandwiched, negatives print one after the other.
+    public var negativeName: String { session.stack != nil || !session.layers.isEmpty ? "Film" : "Negative" }
+
+    /// The switch above the preview: show (and print) negative `layer`, or all the coats together (-1).
+    public func showNegative(_ layer: Int) {
+        guard layer >= 0 else { return setShowCoats(true) }
+        showCoats = false
+        setLayer(layer)
+    }
 
 
     public func setShowOnPage(_ on: Bool) {
