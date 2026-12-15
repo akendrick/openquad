@@ -560,6 +560,7 @@ public struct ContentView: View {
         let count = model.session.negativeCount
         if model.session.colourSeparation != nil { return "\(count) coats by colour" }
         if model.session.stack != nil { return "\(count) negatives stacked" }
+        if !model.session.layers.isEmpty { return "\(count) negatives layered" }
         return count > 1 ? "\(count) negatives" : "none"
     }
 

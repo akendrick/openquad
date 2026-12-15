@@ -212,6 +212,8 @@ def test_main_writes_all_files(tmp_path: Path, capsys) -> None:  # type: ignore[
         "jp2-rgb8-lossy.jp2",
         "jp2-rgba16-lossy.jp2",
         "jp2-rgba8.jp2",
+        "layer-assoc.tif",
+        "layer-rgba.png",
         "layers.xcf",
         "measure.json",
         "negative.json",

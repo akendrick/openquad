@@ -62,6 +62,15 @@ from openquad.greybalance import (
     save_calibration,
 )
 from openquad.imageio import GreyImage, read_dpi, save_grey, save_rgb, srgb_profile
+from openquad.layering import (
+    MAX_FRONT,
+    Layer,
+    describe,
+    film_contents,
+    film_count,
+    layered_image,
+    load_layer,
+)
 from openquad.linearize import linearize, tone_report
 from openquad.measure import Measurement, load_scan, measure_pair, measure_scan
 from openquad.negative import (
@@ -77,7 +86,7 @@ from openquad.negative import (
     negative_ppi,
 )
 from openquad.paper import DEFAULT_MARGIN, box_ppi, fit_ppi
-from openquad.photo import load_photo
+from openquad.photo import Photo, load_photo
 from openquad.printing import PrintError, PrintJob, Runner, list_printers, run_command, send
 from openquad.scanner_profile import (
     KINDS,
@@ -295,6 +304,11 @@ def build_parser() -> argparse.ArgumentParser:
                            "2), or each negative's range of steps, full density to clear film, "
                            "with a strength if under 100%% (e.g. 0-30,0-15 or 0-30,0-15@80). "
                            "--overlap rounds off the ends")  # fmt: skip
+    seps.add_argument("--layer", action="append", default=[], type=Path, metavar="CUTOUT",
+                      help="or layered in depth: a cut-out of what is nearer (the photo's size, "
+                           "the rest transparent; repeat, nearest first, up to 2). Each layer goes "
+                           "on two films, nearer ones nearest the tissue, where they print "
+                           "sharpest")  # fmt: skip
     seps.add_argument("--layer-process", action="append", default=[], metavar="K=CURVE",
                       help="process curve for negative K alone "
                            "(repeat; the others use --process)")  # fmt: skip
@@ -990,6 +1004,9 @@ def _negative(args: argparse.Namespace) -> None:
     width, height = (n / dpi + 2 * settings.border for n in photo.size)
     flip = ", mirrored" if settings.mirror else ""
     size = f"{width:.2f} x {height:.2f} in at {dpi:.0f} dpi"
+    if args.layer:
+        _layered_negative(args, photo, process, settings, dpi, f"{flip}, {size}")
+        return
     stack = None
     if args.stack:
         if args.splits is not None:
@@ -1020,10 +1037,41 @@ def _negative(args: argparse.Namespace) -> None:
             band = f"steps {lower * plan.steps:g}-{upper * plan.steps:g}"
         pixels = curve.apply(pixels) if curve else pixels
         layer = replace(settings, colour=curve.colour if curve else colour, label=k + 1,
-                        clear_targets=stack is None or k == 0)  # fmt: skip
+                        clear_targets=True)  # fmt: skip
         path = args.output.with_name(f"{args.output.stem}-{k + 1}of{layers.count}.tif")
         save_rgb(path, make_negative(pixels, layer, dpi), (dpi, dpi), srgb_profile())
         print(f"wrote {path} ({band}, {layer.colour}{flip}, {size})")
+
+
+def _layered_negative(
+    args: argparse.Namespace, photo: Photo, process: ProcessCurve | None,
+    settings: NegativeSettings, dpi: float, how: str,
+) -> None:  # fmt: skip
+    if args.stack or args.splits is not None or args.separations > 1:
+        raise ValueError("--layer makes its own stack: leave out --stack, --splits, --separations")
+    if len(args.layer) > MAX_FRONT:
+        raise ValueError(f"up to {MAX_FRONT} --layer cut-outs, got {len(args.layer)}")
+    fronts = [load_layer(path) for path in args.layer]
+    for front in fronts:
+        if front.size != photo.size:
+            raise ValueError(f"{front.name} is {front.size[0]} x {front.size[1]} px; the photo is "
+                             f"{photo.size[0]} x {photo.size[1]}: they must match")  # fmt: skip
+    count = film_count(len(fronts))
+    own = _layer_processes(args, count)
+    coats = load_process(args.coats_curve) if args.coats_curve else None
+    if coats is not None:
+        fronts = [Layer(coats.apply(f.grey), f.alpha, f.name) for f in fronts]
+    source = coats.apply(photo.pixels) if coats else photo.pixels
+    print(describe(fronts, args.input.name))
+    for k in range(count):
+        curve = own.get(k, process)
+        pixels = layered_image(source, fronts, k)
+        pixels = curve.apply(pixels) if curve else pixels
+        layer = replace(settings, colour=curve.colour if curve else settings.colour,
+                        label=k + 1, clear_targets=True)  # fmt: skip
+        path = args.output.with_name(f"{args.output.stem}-{k + 1}of{count}.tif")
+        save_rgb(path, make_negative(pixels, layer, dpi), (dpi, dpi), srgb_profile())
+        print(f"wrote {path} ({film_contents(fronts, k, args.input.name)}, {layer.colour}{how})")
 
 
 def _composite(args: argparse.Namespace) -> None:

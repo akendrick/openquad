@@ -126,17 +126,19 @@ RAMP = np.tile(np.linspace(0, 65535, 300).astype(np.uint16), (120, 1))
 
 def test_numbers_are_cut_clear_one_place_apart() -> None:
     lefts = [label_left(1200, 100, 8, n) for n in range(1, 7)]
-    assert lefts == [108, 164, 220, 276, 332, 388]
-    assert label_left(600, 100, 8, 6) == 108  # no room further right: back to the first place
-    assert label_left(260, 100, 8, 1) is None  # no room at all
-    plain = make_negative(RAMP, NegativeSettings(colour="orange", safe_edge=0.5), 200)
-    numbered = make_negative(RAMP, NegativeSettings(colour="orange", safe_edge=0.5, label=2), 200)
+    # Before the first top target, then on between the two.
+    assert lefts == [108, 400, 456, 512, 568, 624]
+    assert label_left(1200, 100, 8, 8) == 736 and label_left(1200, 100, 8, 9) == 108
+    assert label_left(600, 100, 8, 1) is None  # no room at all
+    wide = np.tile(RAMP, (1, 2))  # room for a number between the top targets
+    plain = make_negative(wide, NegativeSettings(colour="orange", safe_edge=0.5), 200)
+    numbered = make_negative(wide, NegativeSettings(colour="orange", safe_edge=0.5, label=2), 200)
     changed = np.argwhere(np.any(plain != numbered, axis=2))
     cell = 100 * 6 // 10 // 7
     glyph = np.kron(DIGIT_GLYPHS[2], np.ones((cell, cell), dtype=bool))
     assert len(changed) == glyph.sum()
     assert np.all(numbered[changed[:, 0], changed[:, 1]] == MAX_VALUE)  # clear film
-    assert changed[:, 1].min() >= label_left(500, 100, cell, 2)  # type: ignore[operator]
+    assert changed[:, 1].min() >= label_left(800, 100, cell, 2)  # type: ignore[operator]
 
 
 def test_clear_targets_need_registration_marks() -> None:

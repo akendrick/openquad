@@ -61,7 +61,7 @@ public struct PrintSession: Sendable {
     public var outline = 0.0
     /// Darkroom marks in black: in a negative's safe edge, or a white border round a print.
     public var guide = false  // a guide line round the image
-    public var registration = false  // crosshair targets and corner crop marks
+    public var registration = false  // targets (two a side) and corner crop marks
     /// The front indication mark in a corner of a negative's safe edge.
     public var front = FrontMark()
     /// Step wedges beside the print on `wedgeSide`: the 31-step grey wedge (through the same
@@ -97,6 +97,9 @@ public struct PrintSession: Sendable {
     /// Or the photo printed as several negatives stacked for one exposure, to build up density.
     /// The coats curve then calibrates the whole stack. Only one of the three is set at a time.
     public private(set) var stack: StackPlan?
+    /// Or layered: cut-outs nearer than the photo (nearest first), each layer on two films.
+    public private(set) var layers: [Layer] = []
+    public private(set) var layerPaths: [URL] = []
     /// Where a negative goes on the page: its outer top-left corner, in inches from the paper's
     /// left and top edges, kept inside the margins. nil = centred (as a print always is).
     public private(set) var placement: (Double, Double)?
@@ -136,7 +139,10 @@ public struct PrintSession: Sendable {
     public var printsColour: Bool { colourPrint && !negative && photo?.colour != nil }
 
     /// How many negatives the photo is printed with.
-    public var negativeCount: Int { colourSeparation?.count ?? stack?.count ?? separation?.count ?? 1 }
+    public var negativeCount: Int {
+        colourSeparation?.count ?? stack?.count ?? (layers.isEmpty ? nil : Layering.filmCount(layers.count))
+            ?? separation?.count ?? 1
+    }
 
     /// Split into several negatives, by tone or by colour.
     public var separated: Bool { negativeCount > 1 }
@@ -144,21 +150,40 @@ public struct PrintSession: Sendable {
     /// Split the negative into `plan.count` negatives by tone (nil or 1: just one).
     public mutating func setSeparation(_ plan: SeparationPlan?) {
         separation = plan.flatMap { $0.count > 1 ? $0 : nil }
-        if separation != nil { (colourSeparation, stack) = (nil, nil) }
+        if separation != nil { (colourSeparation, stack, layers, layerPaths) = (nil, nil, [], []) }
         fitLayers()
     }
 
     /// Split the negative by colour, one negative per coat (nil: no colour separation).
     public mutating func setColourSeparation(_ separation: ColourSeparation?) {
         colourSeparation = separation
-        if separation != nil { (self.separation, stack) = (nil, nil) }
+        if separation != nil { (self.separation, stack, layers, layerPaths) = (nil, nil, [], []) }
         fitLayers()
     }
 
     /// Print the negative as several, stacked for one exposure (nil: no stack).
     public mutating func setStack(_ plan: StackPlan?) {
         stack = plan
-        if plan != nil { (separation, colourSeparation) = (nil, nil) }
+        if plan != nil { (separation, colourSeparation, layers, layerPaths) = (nil, nil, [], []) }
+        fitLayers()
+    }
+
+    /// Layer the photo in depth: cut-outs of what is nearer, nearest first, each the photo's size
+    /// with everything else transparent (none: no layers).
+    public mutating func setLayers(_ urls: [URL]) throws {
+        guard urls.count <= Layering.maxFront else {
+            throw SessionError(description: "up to \(Layering.maxFront) layers in front of the photo, got \(urls.count)")
+        }
+        let loaded = try urls.map { try Layering.load($0) }
+        if !loaded.isEmpty {
+            let photo = try currentPhoto()
+            for layer in loaded where (layer.width, layer.height) != (photo.width, photo.height) {
+                throw SessionError(description: "\(layer.name) is \(layer.width) x \(layer.height) px; the photo is "
+                                   + "\(photo.width) x \(photo.height): save the layer from the same image, same size")
+            }
+            (separation, colourSeparation, stack) = (nil, nil, nil)
+        }
+        (layers, layerPaths) = (loaded, urls)
         fitLayers()
     }
 
@@ -221,6 +246,10 @@ public struct PrintSession: Sendable {
         source = url
         notes = []
         colourPrint = false
+        if let first = layers.first, (first.width, first.height) != (photo!.width, photo!.height) {
+            (layers, layerPaths) = ([], [])  // cut from another photo
+            fitLayers()
+        }
         if photo!.cropped { notes.append("Transparent edges were cropped off.") }
         if photo!.converted { notes.append("This is a colour image; it is converted to greyscale unless printed in colour.") }
     }
@@ -517,7 +546,8 @@ public struct PrintSession: Sendable {
         var (ramp, w, h) = greyWedge(length: length, dpi: dpi, side: side)
         if colour { ramp = ramp.flatMap { [$0, $0, $0] } }
         let bare = NegativeSettings(colour: settings.colour, mirror: settings.mirror, safeEdge: settings.safeEdge, mark: false)
-        let made = try negativeLayer(ramp, width: w, height: h, layer: layer, dpi: dpi, colour: colour, settings: bare)
+        let made = try negativeLayer(ramp, width: w, height: h, layer: layer, dpi: dpi, colour: colour, settings: bare,
+                                     whole: false)
         let gap = pyRound(wedgeGap * dpi), edge = pyRound(settings.safeEdge * dpi)
         if wedgeSeparate || edge == 0 { return Wedge.attach(image, [made], side: side, gap: gap, fill: wedgeFill) }
         if wedgeBackground != "colour" {  // joined, the space black or clear
@@ -528,7 +558,7 @@ public struct PrintSession: Sendable {
     }
 
     func negativeLayer(_ pixels: [UInt16], width: Int, height: Int, layer: Int, dpi: Double, colour: Bool,
-                       settings: NegativeSettings) throws -> RGBImage {
+                       settings: NegativeSettings, whole: Bool = true) throws -> RGBImage {
         var shaped = pixels
         var curve = process
         if let colourSeparation {
@@ -538,6 +568,16 @@ public struct PrintSession: Sendable {
             throw SessionError(description: "a colour photo makes negatives only for a colour separation")
         } else if let stack {
             shaped = stack.image(coatsCurve?.apply(pixels) ?? pixels, layer: layer)
+            curve = layerProcess(layer)
+        } else if !layers.isEmpty {
+            let base = coatsCurve?.apply(pixels) ?? pixels
+            if whole {
+                shaped = try Layering.image(background: base, fronts: shapedLayers(width: width, height: height), film: layer)
+            } else {  // a wedge is all background, on the last two films
+                let behind = layer - layers.count
+                shaped = behind >= 0 ? try Layering.image(background: base, fronts: [], film: behind)
+                    : [UInt16](repeating: 0, count: base.count)
+            }
             curve = layerProcess(layer)
         } else if let separation {
             shaped = separation.coatImage(coatsCurve?.apply(pixels) ?? pixels, layer: layer)
@@ -641,6 +681,18 @@ public struct PrintSession: Sendable {
         return withPrintWedges(shown, width: width, height: height, dpi: dpi)
     }
 
+    /// The cut-outs through the stack curve, resized to `width` x `height` for a preview.
+    func shapedLayers(width: Int, height: Int) -> [Layer] {
+        layers.map { f in
+            var grey = coatsCurve?.apply(f.grey) ?? f.grey, alpha = f.alpha
+            if (f.width, f.height) != (width, height) {
+                grey = Self.resize(grey, from: (f.width, f.height), to: (width, height))
+                alpha = Self.resize(alpha, from: (f.width, f.height), to: (width, height))
+            }
+            return Layer(width: width, height: height, grey: grey, alpha: alpha, name: f.name)
+        }
+    }
+
     /// Smooth 16-bit greyscale resampling (for previews only).
     static func resize(_ pixels: [UInt16], from: (Int, Int), to: (Int, Int)) -> [UInt16] {
         let space = CGColorSpaceCreateDeviceGray()
@@ -681,6 +733,16 @@ public struct PrintSession: Sendable {
                 "Stack: \(stack.describe())",
                 "This negative: \(layer + 1) of \(stack.count) (full density up to step "
                     + "\(SeparationPlan.g(n.full * steps)), clear from step \(SeparationPlan.g(n.clear * steps)))",
+                "Colour: \(negativeSettings(layer).colour)",
+                "Process curve: \(layerProcessName(layer))",
+                "Stack curve: \(coatsCurvePath?.lastPathComponent ?? "none")",
+            ]
+        }
+        if !layers.isEmpty {
+            let photo = source?.lastPathComponent ?? "the photo"
+            return [
+                "Layers: \(Layering.describe(layers, photo: photo))",
+                "This negative: \(layer + 1) of \(negativeCount) (\(Layering.filmContents(layers, film: layer, photo: photo)))",
                 "Colour: \(negativeSettings(layer).colour)",
                 "Process curve: \(layerProcessName(layer))",
                 "Stack curve: \(coatsCurvePath?.lastPathComponent ?? "none")",

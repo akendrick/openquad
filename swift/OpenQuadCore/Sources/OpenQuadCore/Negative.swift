@@ -60,12 +60,13 @@ public enum Negative {
     /// prints don't land on one another. Back to the first place if there isn't room before
     /// the top registration target; nil if even that has no room.
     public static func labelLeft(width: Int, edge: Int, cell: Int, label: Int) -> Int? {
-        let glyph = 5 * cell
-        let first = edge + cell
-        let limit = width / 2 - edge  // clear of the top target
-        let left = first + (label - 1) * (glyph + 2 * cell)
-        if left + glyph <= limit { return left }
-        return first + glyph <= limit ? first : nil
+        let glyph = 5 * cell, step = 7 * cell
+        let targets = Marks.targetOffsets(length: width, band: edge)
+        var gaps = [(edge + cell, targets[0] - edge)]  // clear of the targets either side
+        gaps += zip(targets, targets.dropFirst()).map { ($0 + edge, $1 - edge) }
+        let places = gaps.flatMap { start, end in end - glyph >= start ? Array(stride(from: start, through: end - glyph, by: step)) : [] }
+        if places.isEmpty { return nil }
+        return label <= places.count ? places[label - 1] : places[0]
     }
 
     /// Ink coverage (0-1, perceptual) in `colour`, as 16-bit sRGB on clear film.

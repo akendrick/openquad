@@ -23,6 +23,15 @@ from openquad.colour_separations import coat_image as colour_coat_image
 from openquad.composite import DEFAULT_PRESET, PRESETS, composite
 from openquad.greybalance import Calibration, load_calibration
 from openquad.imageio import save_rgb, srgb_profile
+from openquad.layering import (
+    MAX_FRONT,
+    Layer,
+    describe,
+    film_contents,
+    film_count,
+    layered_image,
+    load_layer,
+)
 from openquad.marks import PRINT_BORDER, add_print_marks
 from openquad.negative import (
     NEGATIVE_COLOURS,
@@ -95,7 +104,7 @@ class PrintSession:
     outline: float = 0.0  # inches of black between the safe edge and the photo (0 = none)
     # Darkroom marks in black: in a negative's safe edge, or a white border round a print.
     guide: bool = False  # a guide line round the image
-    registration: bool = False  # crosshair targets and corner crop marks
+    registration: bool = False  # targets (two a side) and corner crop marks
     front: FrontMark = field(default_factory=FrontMark)  # the front indication mark
     # Step wedges beside the print on `wedge_side`, `wedge_gap` inches away: the grey wedge
     # (through the same toning, calibration or process curve as the photo; `wedge_steps`
@@ -131,6 +140,9 @@ class PrintSession:
     # Or the photo printed as several negatives stacked for one exposure, to build up density.
     # The coats curve then calibrates the whole stack. Only one of the three is set at a time.
     stack: StackPlan | None = None
+    # Or layered: cut-outs nearer than the photo (nearest first), each layer on two films.
+    layers: list[Layer] = field(default_factory=list)
+    layer_paths: list[Path] = field(default_factory=list)
     # Print a colour photo in colour, on a colour-managed printer: its own colour and ICC
     # profile go to macOS, with no toning or calibration. Off (greyscale) for each new photo.
     colour_print: bool = False
@@ -149,6 +161,8 @@ class PrintSession:
         self.source = Path(path)
         self.notes = []
         self.colour_print = False
+        if self.layers and self.layers[0].size != self.photo.size:
+            self.set_layers([])  # cut from another photo
         if self.photo.cropped:
             self.notes.append("Transparent edges were cropped off.")
         if self.photo.converted:
@@ -299,6 +313,7 @@ class PrintSession:
         if self.separation is not None:
             self.colour_separation = None
             self.stack = None
+            self.set_layers([])
         self._fit_layers()
 
     def set_colour_separation(self, separation: ColourSeparation | None) -> None:
@@ -307,6 +322,7 @@ class PrintSession:
         if separation is not None:
             self.separation = None
             self.stack = None
+            self.set_layers([])
         self._fit_layers()
 
     def set_stack(self, plan: StackPlan | None) -> None:
@@ -315,6 +331,25 @@ class PrintSession:
         if plan is not None:
             self.separation = None
             self.colour_separation = None
+            self.layers, self.layer_paths = [], []
+        self._fit_layers()
+
+    def set_layers(self, paths: list[str | Path]) -> None:
+        """Layer the photo in depth: cut-outs of what is nearer, nearest first, each the photo's
+        size with everything else transparent (none: no layers)."""
+        if len(paths) > MAX_FRONT:
+            raise SessionError(f"up to {MAX_FRONT} layers in front of the photo, got {len(paths)}")
+        layers = [load_layer(path) for path in paths]
+        if layers:
+            width, height = self._photo().size
+            for layer in layers:
+                if layer.size != (width, height):
+                    raise SessionError(
+                        f"{layer.name} is {layer.size[0]} x {layer.size[1]} px; the photo is "
+                        f"{width} x {height}: save the layer from the same image, same size"
+                    )
+            self.separation = self.colour_separation = self.stack = None
+        self.layers, self.layer_paths = layers, [Path(p) for p in paths]
         self._fit_layers()
 
     @property
@@ -324,6 +359,8 @@ class PrintSession:
             return self.colour_separation.count
         if self.stack is not None:
             return self.stack.count
+        if self.layers:
+            return film_count(len(self.layers))
         return self.separation.count if self.separation else 1
 
     @property
@@ -608,7 +645,7 @@ class PrintSession:
             ramp = np.stack([ramp] * 3, -1)
         bare = replace(settings, outline=0.0, guide=False, registration=False, mark=False,
                        label=0, clear_targets=False)  # fmt: skip
-        wedge = self._negative_layer(ramp, layer, dpi, bare)
+        wedge = self._negative_layer(ramp, layer, dpi, bare, whole=False)
         gap, edge = round(self.wedge_gap * dpi), round(settings.safe_edge * dpi)
         height, width = wedge.shape[:2]
         if self.wedge_separate or edge == 0:
@@ -629,8 +666,9 @@ class PrintSession:
         return wedges.attach(image, [wedge], side, 0)
 
     def _negative_layer(
-        self, pixels: NDArray[np.uint16], layer: int, dpi: float, settings: NegativeSettings
-    ) -> NDArray[np.uint16]:
+        self, pixels: NDArray[np.uint16], layer: int, dpi: float, settings: NegativeSettings,
+        whole: bool = True,
+    ) -> NDArray[np.uint16]:  # fmt: skip
         if self.colour_separation is not None:
             pixels = colour_coat_image(pixels, self.colour_separation, layer)
             process = self.layer_process(layer)
@@ -640,6 +678,15 @@ class PrintSession:
             if self.coats_curve is not None:
                 pixels = self.coats_curve.apply(pixels)
             pixels = stack_image(pixels, self.stack, layer)
+            process = self.layer_process(layer)
+        elif self.layers:
+            if self.coats_curve is not None:
+                pixels = self.coats_curve.apply(pixels)
+            if whole:
+                pixels = layered_image(pixels, self._shaped_layers(pixels.shape), layer)
+            else:  # a wedge is all background, on the last two films
+                behind = layer - len(self.layers)
+                pixels = layered_image(pixels, [], behind) if behind >= 0 else 0 * pixels
             process = self.layer_process(layer)
         elif self.separation is None:
             process = self.process
@@ -651,6 +698,22 @@ class PrintSession:
         if process is not None:
             pixels = process.apply(pixels)
         return make_negative(pixels, settings, dpi)
+
+    def _shaped_layers(self, shape: tuple[int, ...]) -> list[Layer]:
+        """The cut-outs through the stack curve, resized to `shape` for a preview."""
+        if self.coats_curve is not None:
+            layers = [Layer(self.coats_curve.apply(f.grey), f.alpha, f.name) for f in self.layers]
+        else:
+            layers = list(self.layers)
+        if layers[0].grey.shape == shape[:2]:
+            return layers
+        size = (shape[1], shape[0])
+
+        def fit(channel: NDArray[np.uint16]) -> NDArray[np.uint16]:
+            image = Image.fromarray(channel).resize(size, Image.Resampling.BILINEAR)
+            return np.asarray(image, dtype=np.uint16)
+
+        return [Layer(fit(f.grey), fit(f.alpha), f.name) for f in layers]
 
     def preview(self, max_side: int = 900) -> NDArray[np.uint8]:
         """An 8-bit RGB preview of the toned photo (without calibration: what you'll see).
@@ -771,6 +834,16 @@ class PrintSession:
                 f"Stack: {stack.describe()}",
                 f"This negative: {k + 1} of {stack.count} (full density up to step "
                 f"{n.full * stack.steps:g}, clear from step {n.clear * stack.steps:g})",
+                f"Colour: {self._negative_settings(k).colour}",
+                f"Process curve: {self._layer_process_name(k)}",
+                f"Stack curve: {self.coats_curve_path.name if self.coats_curve_path else 'none'}",
+            ]
+        if self.layers:
+            k, photo = self.layer, self.source.name if self.source else "the photo"
+            return [
+                f"Layers: {describe(self.layers, photo)}",
+                f"This negative: {k + 1} of {self.negative_count} "
+                f"({film_contents(self.layers, k, photo)})",
                 f"Colour: {self._negative_settings(k).colour}",
                 f"Process curve: {self._layer_process_name(k)}",
                 f"Stack curve: {self.coats_curve_path.name if self.coats_curve_path else 'none'}",

@@ -58,6 +58,9 @@ extension AppModel {
         if separationKind == .stacked {
             return SetupSeparation(steps: stackSteps, splits: [], overlap: stackBlend, stack: stackRanges)
         }
+        if separationKind == .layers {
+            return SetupSeparation(steps: separationSteps, splits: [], layers: max(1, session.layers.count))
+        }
         return separationSplits.isEmpty ? nil
             : SetupSeparation(steps: separationSteps, splits: separationSplits, overlap: separationOverlap)
     }
@@ -69,6 +72,8 @@ extension AppModel {
         let (curves, coats) = setupLibrary.separationURLs(setup)
         let same = if let colours = s.colours {
             separationKind == .colours && colours == colourCoats.map(\.hex) && abs(s.saturation - colourSaturation) < 1e-9
+        } else if let layers = s.layers {
+            separationKind == .layers && layers == max(1, session.layers.count)
         } else if let stack = s.stack {
             separationKind == .stacked && s.steps == stackSteps && stack == stackRanges
                 && abs(s.overlap - stackBlend) < 1e-9
@@ -114,6 +119,9 @@ extension AppModel {
             colourToken += 1
             separatingColours = false
             attempt { session.setColourSeparation(try ColourSeparation(coats: colours, saturation: s.saturation)) }
+        } else if setup.separation?.layers != nil {
+            separationKind = .layers  // the cut-outs belong to the photo: keep any chosen
+            applySeparation()
         } else if let s = setup.separation, let stack = s.stack {
             (separationKind, stackSteps, stackRanges, stackBlend) = (.stacked, s.steps, stack, s.overlap)
             applySeparation()

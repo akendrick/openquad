@@ -7,6 +7,18 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Layered negatives: a photo in depth from stacked negatives. A cut-out of the foreground (the
+  photo's size, transparent elsewhere; up to two layers) prints on the films nearest the tissue,
+  the photo behind on the films further up, each layer on two films so it gets two films'
+  density while the background prints softer. Separations, Split by: Layers in the Mac app;
+  `openquad negative --layer CUTOUT`.
+
+### Changed
+
+- Registration targets: two on each side, a quarter of the way in, as a disc with a cross
+  through it (reversed inside the disc), so lining up shows a turn as well as a shift. Negative
+  numbers carry on between the two top targets.
+
 - Stacked negatives: several negatives of one photo, sandwiched for one exposure so their
   densities add up. Each has its own range on the step scale (full density to clear film) and
   strength, with ready-made duplicates, highlight boost and split arrangements, a blend for where

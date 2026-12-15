@@ -343,6 +343,20 @@ openquad stack-test -o big.tif --stack duplicates --stack boost --no-single --wi
 #    -> only those two, larger
 ```
 
+**Layers** puts a photo in depth with stacked negatives. Films further from the tissue print
+softer, so a cut-out of the foreground (saved from your editor at the photo's size, everything
+else transparent) goes on the films nearest the tissue: film 1 the foreground, film 2 the
+foreground over the background, film 3 the background. Every part gets two films' density, and
+the background goes slightly out of focus. A second cut-out makes a middle layer, on four films:
+
+```bash
+openquad negative photo.tif -o neg.tif --process carbon.oqproc --registration --layer man.png
+#    -> neg-1of3.tif (man), neg-2of3.tif (man over the scene), neg-3of3.tif (the scene)
+```
+
+Registration targets are two on each side, a quarter of the way in: a disc with a cross through
+it, reversed inside the disc. In the app, Split by: Layers, then Choose the Foreground….
+
 In the app it is Separations, Split by: Stacked. Calibrate the stack as one negative with the
 same chart photo, read into a stack curve (`--coats-curve`).
 

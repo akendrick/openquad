@@ -2,6 +2,7 @@
 // scale, the overlap, which negative prints, and saving them all.
 
 import Foundation
+import ImageIO
 import OpenQuadCore
 import Testing
 @testable import OpenQuadUI
@@ -65,6 +66,35 @@ struct SeparationTests {
         // Back to coats by tone: one negative, no stack.
         m.setSeparationKind(.tones)
         #expect(m.session.stack == nil && m.session.negativeCount == 1)
+    }
+
+    @Test func layersPutTheForegroundNearestTheTissue() throws {
+        let m = negativeModel()
+        m.setSeparationKind(.layers)
+        #expect(m.session.negativeCount == 1 && m.session.layers.isEmpty)
+        // A cut-out the photo's size: grey with alpha, opaque in its left half.
+        let cutout = folder.appendingPathComponent("near.png")
+        var rgba = [UInt8](repeating: 0, count: 60 * 40 * 2)
+        for i in 0..<(60 * 40) where i % 60 < 30 { (rgba[i * 2], rgba[i * 2 + 1]) = (180, 255) }
+        let provider = CGDataProvider(data: Data(rgba) as CFData)!
+        let image = CGImage(width: 60, height: 40, bitsPerComponent: 8, bitsPerPixel: 16, bytesPerRow: 120,
+                            space: CGColorSpaceCreateDeviceGray(),
+                            bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.last.rawValue),
+                            provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent)!
+        let destination = CGImageDestinationCreateWithURL(cutout as CFURL, "public.png" as CFString, 1, nil)!
+        CGImageDestinationAddImage(destination, image, nil)
+        #expect(CGImageDestinationFinalize(destination))
+        m.addLayer(cutout)
+        #expect(m.error == nil && m.session.negativeCount == 3)
+        #expect(m.summary.contains("Layers: 2 layers on 3 negatives: near.png on 1-2, ramp.tif on 2-3"))
+        m.setLayer(2)
+        #expect(m.summary.contains("This negative: 3 of 3 (ramp.tif)"))
+        m.addLayer(photo)  // no transparency
+        #expect(m.error != nil && m.session.layers.count == 1)
+        m.removeLayer(0)
+        #expect(m.session.negativeCount == 1)
+        m.setSeparationKind(.stacked)
+        #expect(m.session.layers.isEmpty && m.session.negativeCount == 2)
     }
 
     @Test func aSetupKeepsTheStack() {

@@ -4,7 +4,8 @@
 // a white border added round a print), so on a negative they block UV like the rest of
 // the safe edge and never reach the contact print:
 // - the guide line: a thin black line right against the image;
-// - registration marks: a crosshair target centred on each side, and corner crop marks
+// - registration marks: two targets a side, a quarter of the way in from each end (a disc with
+//   a cross through it, reversed inside the disc), and corner crop marks
 //   that continue the image's edges out to the edge of the sheet.
 // For separations the targets can instead be cut clear, like the F: they expose onto the
 // paper with the first coat, and each later negative is lined up on them.
@@ -53,7 +54,7 @@ public enum Marks {
         return mask
     }
 
-    /// Just the crosshair targets of the registration marks (no crop marks).
+    /// Just the targets of the registration marks (no crop marks).
     public static func targetMask(width: Int, height: Int, band: Int, dpi: Double) -> [Bool] {
         var mask = [Bool](repeating: false, count: width * height)
         let line = lineWidth(band: band, dpi: dpi)
@@ -61,12 +62,22 @@ public enum Marks {
         return mask
     }
 
-    /// A crosshair target centred in the band on each side of the sheet.
+    /// Where the targets go along a side `length` pixels long: a quarter of the way in from each
+    /// end, but never nearer the corner than two bands; just one, in the middle, if there's no
+    /// room for two.
+    public static func targetOffsets(length: Int, band: Int) -> [Int] {
+        let inset = max(length / 4, 2 * band)
+        return 2 * inset >= length ? [length / 2] : [inset, length - 1 - inset]
+    }
+
+    /// Two targets in the band on each side of the sheet, a quarter of the way in from each end:
+    /// a disc with a cross through it, the cross reversed inside the disc and carried on beyond it.
     static func drawTargets(_ mask: inout [Bool], width: Int, height: Int, band: Int, line: Int) {
-        let radius = band * 3 / 10, arm = band * 2 / 5
+        let radius = band * 3 / 10, arm = band * 9 / 20
         if radius > line {
-            let centres = [(width / 2, band / 2), (width / 2, height - 1 - band / 2),
-                           (band / 2, height / 2), (width - 1 - band / 2, height / 2)]
+            let acrossX = targetOffsets(length: width, band: band), downY = targetOffsets(length: height, band: band)
+            let centres = acrossX.flatMap { x in [(x, band / 2), (x, height - 1 - band / 2)] }
+                + [band / 2, width - 1 - band / 2].flatMap { x in downY.map { (x, $0) } }
             let low = -(line / 2), high = line - line / 2
             let reach = max(radius, arm) + line  // every mark pixel is this close to its centre
             for (cx, cy) in centres {
@@ -74,10 +85,9 @@ public enum Marks {
                     let dy = y - cy
                     for x in max(0, cx - reach)..<min(width, cx + reach + 1) {
                         let dx = x - cx, distance = dx * dx + dy * dy
-                        let ring = distance < radius * radius && distance >= (radius - line) * (radius - line)
-                        let across = dx >= low && dx < high && abs(dy) <= arm
-                        let down = dy >= low && dy < high && abs(dx) <= arm
-                        if ring || across || down { mask[y * width + x] = true }
+                        let disc = distance < radius * radius
+                        let cross = (dx >= low && dx < high && abs(dy) <= arm) || (dy >= low && dy < high && abs(dx) <= arm)
+                        if disc != cross { mask[y * width + x] = true }
                     }
                 }
             }

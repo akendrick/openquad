@@ -141,6 +141,10 @@ enum Snapshot {
         if let count = value("--separations").flatMap(Int.init) { model.setNegativeCount(count) }
         if let overlap = value("--overlap").flatMap(Double.init) { model.setSeparationOverlap(overlap) }
         if arguments.contains("--colour-separation") { model.setSeparationKind(.colours) }
+        if let path = value("--cutout") {
+            model.setSeparationKind(.layers)
+            model.addLayer(URL(fileURLWithPath: path))
+        }
         if let name = value("--stack") {
             model.setSeparationKind(.stacked)
             if let arrangement = StackArrangement(rawValue: name) { model.setStackArrangement(arrangement) }

@@ -82,8 +82,26 @@ struct SeparationParity {
         }
         try session.setLayer(1)
         #expect(try session.summary() == v["stacked_summary"] as? [String])
+        // Layers: two cut-outs in front of the photo, on four films.
+        for f in v["layer_files"] as! [[String: Any]] {
+            let layer = try Layering.load(try vectorURL(f["file"] as! String))
+            #expect(digest(layer.grey) == f["grey"] as? String && digest(layer.alpha) == f["alpha"] as? String, "\(f["file"]!)")
+        }
+        try session.setLayers([try vectorURL("layer-rgba.png"), try vectorURL("layer-assoc.tif")])
+        #expect(session.stack == nil && session.negativeCount == 4)
+        for (k, expected) in (v["layered"] as! [[String: Any]]).enumerated() {
+            let film = try session.renderLayer(photo.pixels, width: photo.width, height: photo.height, layer: k)
+            #expect(digest(film.pixels) == expected["sha256"] as? String, "layered film \(k + 1)")
+        }
+        try session.setLayer(2)
+        #expect(try session.summary() == v["layered_summary"] as? [String])
+        session.wedge = true
+        let wedged = try session.renderLayer(photo.pixels, width: photo.width, height: photo.height, layer: 1)
+        #expect(digest(wedged.pixels) == (v["layered_wedge"] as? [String: Any])?["sha256"] as? String)
+        session.wedge = false
+        #expect(throws: ImageFormatError.self) { try session.setLayers([try vectorURL("photo-grey.png")]) }
         session.setSeparation(try SeparationPlan.even(2))
-        #expect(session.stack == nil)
+        #expect(session.stack == nil && session.layers.isEmpty)
     }
 
     @Test func stepTests() throws {

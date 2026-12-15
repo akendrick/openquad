@@ -24,9 +24,13 @@ public struct SetupSeparation: Sendable, Equatable {
     /// Stacked for one exposure: each negative's range on the step scale (the overlap is then how
     /// softly they end); nil: coats printed one after another.
     public var stack: [StackRange]?
+    /// Layered in depth: how many cut-outs in front of the photo (their files belong to the
+    /// photo, so a setup keeps only the mode); nil: not layered.
+    public var layers: Int?
 
     public init(steps: Int, splits: [Int], overlap: Double = 0, curves: [Int: String] = [:], coats: String? = nil,
-                colours: [String]? = nil, saturation: Double = 1, stack: [StackRange]? = nil) {
+                colours: [String]? = nil, saturation: Double = 1, stack: [StackRange]? = nil,
+                layers: Int? = nil) {
         self.steps = steps
         self.splits = splits
         self.overlap = overlap
@@ -35,10 +39,11 @@ public struct SetupSeparation: Sendable, Equatable {
         self.colours = colours
         self.saturation = saturation
         self.stack = stack
+        self.layers = layers
     }
 
     /// How many negatives it makes.
-    public var count: Int { colours?.count ?? stack?.count ?? splits.count + 1 }
+    public var count: Int { colours?.count ?? stack?.count ?? layers.map { Layering.filmCount($0) } ?? splits.count + 1 }
 
     /// The coats' colours, checked (throws if they don't make a colour separation).
     public func coatColours() throws -> [ColourSeparation.RGB8]? {
@@ -68,6 +73,7 @@ public struct SetupSeparation: Sendable, Equatable {
         var colours: [String]?  // absent when split by tone
         var saturation: Double?
         var stack: [StackRange]?  // absent unless stacked
+        var layers: Int?  // absent unless layered
     }
 }
 
@@ -150,13 +156,14 @@ public struct NegativeSetup: Sendable, Equatable, Identifiable {
         if let s = file.separation {
             var curves: [Int: String] = [:]
             for (key, curve) in s.curves ?? [:] {
-                guard let n = Int(key), (1...max(1, s.colours?.count ?? s.stack?.count ?? s.splits.count + 1)).contains(n) else {
+                guard let n = Int(key), (1...max(1, s.colours?.count ?? s.stack?.count ?? s.layers.map { Layering.filmCount($0) } ?? s.splits.count + 1)).contains(n) else {
                     throw FileFormatError(description: "the separation has no negative \(key)")
                 }
                 curves[n - 1] = curve
             }
             separation = SetupSeparation(steps: s.steps, splits: s.splits, overlap: s.overlap, curves: curves, coats: s.coats,
-                                         colours: s.colours, saturation: s.saturation ?? 1, stack: s.stack)
+                                         colours: s.colours, saturation: s.saturation ?? 1, stack: s.stack,
+                                         layers: s.layers)
             do {
                 _ = try separation!.plan()
                 _ = try separation!.coatColours()
@@ -180,7 +187,8 @@ public struct NegativeSetup: Sendable, Equatable, Identifiable {
                                                  curves: s.curves.isEmpty ? nil
                                                     : Dictionary(uniqueKeysWithValues: s.curves.map { ("\($0.key + 1)", $0.value) }),
                                                  coats: s.coats, colours: s.colours,
-                                                 saturation: s.colours == nil ? nil : s.saturation, stack: s.stack)
+                                                 saturation: s.colours == nil ? nil : s.saturation, stack: s.stack,
+                                                 layers: s.layers)
                         },
                         created: created)
         let encoder = JSONEncoder()

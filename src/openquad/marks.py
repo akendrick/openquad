@@ -6,8 +6,10 @@ tissue is guesswork. Black ink shows there. Both marks sit in the band round the
 block UV like the rest of the safe edge and never reach the contact print:
 
 - the guide line: a thin black line right against the image, showing exactly where it is;
-- registration marks: a crosshair target centred on each side, and corner crop marks
-  that continue the image's edges out to the edge of the sheet.
+- registration marks: two targets on each side, a quarter of the way in from each end (a
+  solid disc with a cross through it, the cross reversed inside the disc), and corner crop
+  marks that continue the image's edges out to the edge of the sheet. Two a side, far apart,
+  show a turn as well as a shift.
 
 For separations (several negatives printed in register on one sheet of paper) the targets can
 instead be cut clear, like the F: they expose onto the paper with the first coat, and each
@@ -58,7 +60,7 @@ def mark_mask(
 
 
 def target_mask(width: int, height: int, band: int, dpi: float) -> NDArray[np.bool_]:
-    """Just the crosshair targets of the registration marks (no crop marks)."""
+    """Just the targets of the registration marks (no crop marks)."""
     mask = np.zeros((height, width), dtype=bool)
     line = line_width(band, dpi)
     if band > line:
@@ -66,26 +68,35 @@ def target_mask(width: int, height: int, band: int, dpi: float) -> NDArray[np.bo
     return mask
 
 
+def target_offsets(length: int, band: int) -> list[int]:
+    """Where the targets go along a side `length` pixels long: a quarter of the way in from
+    each end, but never nearer the corner than two bands (the F and the crop marks are there);
+    just one, in the middle, if there's no room for two."""
+    inset = max(length // 4, 2 * band)
+    return [length // 2] if 2 * inset >= length else [inset, length - 1 - inset]
+
+
 def _draw_targets(mask: NDArray[np.bool_], band: int, line: int) -> None:
-    """A crosshair target centred in the band on each side of the sheet."""
+    """Two targets in the band on each side of the sheet (target_offsets): a disc with a
+    cross through it, the cross reversed inside the disc and carried on beyond it (marked
+    pixels are the disc and the arms outside it)."""
     height, width = mask.shape
-    radius, arm = band * 3 // 10, band * 2 // 5
+    radius, arm = band * 3 // 10, band * 9 // 20
     if radius > line:
-        middle_x, middle_y = width // 2, height // 2
-        centres = [
-            (middle_x, band // 2), (middle_x, height - 1 - band // 2),
-            (band // 2, middle_y), (width - 1 - band // 2, middle_y),
-        ]  # fmt: skip
+        across_x, down_y = target_offsets(width, band), target_offsets(height, band)
+        centres = [(x, y) for x in across_x for y in (band // 2, height - 1 - band // 2)]
+        centres += [(x, y) for x in (band // 2, width - 1 - band // 2) for y in down_y]
         reach = max(radius, arm) + line  # every mark pixel is this close to its centre
         for cx, cy in centres:
             top, left = max(0, cy - reach), max(0, cx - reach)
             ys, xs = np.mgrid[top : min(height, cy + reach + 1), left : min(width, cx + reach + 1)]
             dx, dy = xs - cx, ys - cy
             distance = dx * dx + dy * dy
-            target = (distance < radius * radius) & (distance >= (radius - line) ** 2)
+            disc = distance < radius * radius
             across = (dx >= -(line // 2)) & (dx < line - line // 2)
             down = (dy >= -(line // 2)) & (dy < line - line // 2)
-            target |= (across & (np.abs(dy) <= arm)) | (down & (np.abs(dx) <= arm))
+            cross = (across & (np.abs(dy) <= arm)) | (down & (np.abs(dx) <= arm))
+            target = disc ^ cross
             mask[top : top + target.shape[0], left : left + target.shape[1]] |= target
 
 

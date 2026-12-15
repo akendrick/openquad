@@ -113,11 +113,10 @@ def test_session_makes_the_films_in_register(tmp_path: Path) -> None:
     films = [s.render_layer(s._photo().pixels, k) for k in range(2)]
     assert all(f.shape == single.shape for f in films)
     # The targets are cut clear in the same places on both films.
-    band = round(0.25 * s.ppi) if s.ppi else 25
-    for film in films:
-        edge = film[: band - 4, film.shape[1] // 2 - 12 : film.shape[1] // 2 + 12]
-        assert (edge == MAX_VALUE).all(-1).sum() > 20
-        assert not (edge == 0).all(-1).any()
+    right = [
+        (f[:10, f.shape[1] // 2 :] == MAX_VALUE).all(-1) for f in films
+    ]  # the numbers are left
+    assert right[0].sum() > 20 and np.array_equal(right[0], right[1])
     s.set_layer(1)
     lines = s.summary()
     assert "Stack: 2 negatives: steps 0-30, 0-15 (of 30), blend 2 steps" in lines

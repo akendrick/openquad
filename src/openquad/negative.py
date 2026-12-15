@@ -14,6 +14,7 @@ Values here are encoded sRGB 16-bit RGB sent to the printer's normal driver
 
 from __future__ import annotations
 
+import itertools
 import unicodedata
 from dataclasses import dataclass, field
 from functools import lru_cache
@@ -22,7 +23,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 from openquad.colour import linear_to_srgb, srgb_to_linear
-from openquad.marks import mark_mask, target_mask
+from openquad.marks import mark_mask, target_mask, target_offsets
 from openquad.quadfile import MAX_VALUE
 
 # Candidate negative colours (sRGB 0-1). UV blocking matters, not how dark they look:
@@ -367,15 +368,17 @@ def text_mask(text: str, height: int, width: int) -> NDArray[np.bool_]:
 def label_left(width: int, edge: int, cell: int, label: int) -> int | None:
     """Where a negative's number starts across the top of the safe edge: just inside the
     image's left edge, one place further right per negative, so the numbers each coat
-    prints don't land on one another. Back to the first place if there isn't room before
-    the top registration target; None if even that has no room."""
-    glyph = 5 * cell
-    first = edge + cell
-    limit = width // 2 - edge  # clear of the top target
-    left = first + (label - 1) * (glyph + 2 * cell)
-    if left + glyph <= limit:
-        return left
-    return first if first + glyph <= limit else None
+    prints don't land on one another, carrying on past the first top registration target
+    if there's no room before it. Back to the first place if there's no room for it at all;
+    None if there is no place."""
+    glyph, step = 5 * cell, 7 * cell
+    targets = target_offsets(width, edge)
+    gaps = [(edge + cell, targets[0] - edge)]  # clear of the targets either side
+    gaps += [(a + edge, b - edge) for a, b in itertools.pairwise(targets)]
+    places = [left for start, end in gaps for left in range(start, end - glyph + 1, step)]
+    if not places:
+        return None
+    return places[label - 1] if label <= len(places) else places[0]
 
 
 def negative_ppi(

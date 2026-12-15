@@ -24,6 +24,7 @@ struct SeparationControls: View {
         case .tones: toneRows
         case .colours: colourRows
         case .stacked: stackRows
+        case .layers: layerRows
         }
     }
 
@@ -63,6 +64,56 @@ struct SeparationControls: View {
             registrationNote("Each negative prints nothing in tones lighter than its band and full strength in darker ones, "
                              + "so the coats add up. Print the lightest first: its clear targets and number expose onto the "
                              + "paper, and each later negative is lined up on them.")
+        }
+    }
+
+    @ViewBuilder private var layerRows: some View {
+        let layers = model.session.layerPaths
+        let photo = model.session.source?.lastPathComponent ?? "the photo"
+        Text("The photo in depth: each layer prints on two negatives, nearer layers on the negatives nearest the tissue, "
+             + "where they print sharpest. Further back prints softer, like a lens's depth of field.")
+            .font(.caption)
+            .foregroundStyle(.secondary)
+        ForEach(Array(layers.enumerated()), id: \.offset) { index, url in
+            LabeledContent(index == 0 ? "In front" : "Then") {
+                HStack {
+                    Text(url.lastPathComponent).lineLimit(1).truncationMode(.middle)
+                    Button("Remove") { model.removeLayer(index) }
+                }
+            }
+        }
+        LabeledContent(layers.isEmpty ? "The photo" : "Behind") { Text(photo).lineLimit(1).truncationMode(.middle) }
+        if layers.count < Layering.maxFront {
+            Button(layers.isEmpty ? "Choose the Foreground…" : "Add a Nearer Layer…") {
+                if let url = ContentView.askOpen(types: [.png, .tiff]) { model.addLayer(url) }
+            }
+            .disabled(model.session.photo == nil)
+            .help("A cut-out of what is nearer: the same size as the photo, transparent everywhere else (PNG or TIFF)")
+        }
+        if layers.isEmpty {
+            Text("Save the foreground from your editor as its own PNG or TIFF, the photo's size, with everything "
+                 + "behind it transparent.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        } else {
+            let fronts = model.session.layers
+            VStack(alignment: .leading, spacing: 2) {
+                ForEach(0..<count, id: \.self) { film in
+                    Text("Negative \(film + 1)\(film == 0 ? " (on the tissue)" : ""): "
+                         + Layering.filmContents(fronts, film: film, photo: photo))
+                        .font(.caption)
+                }
+            }
+            layerPicker
+            curveRow
+            coatsRows
+            saveAllButton
+            Text(model.session.registration
+                 ? "Print each negative, then stack them, printed sides facing the same way, negative 1 next to the "
+                    + "tissue. They are lined up when light shines through every cut-out target, sharp and whole."
+                 : "Turn on registration marks to line the negatives up: they cut two clear targets in each side.")
+                .font(.caption)
+                .foregroundStyle(model.session.registration ? Color.secondary : Color.orange)
         }
     }
 
@@ -119,7 +170,7 @@ struct SeparationControls: View {
              ? "Print each negative, then stack them, printed sides facing the same way, negative 1 next to the tissue. "
                 + "They are lined up when "
                 + "light shines through every cut-out target, sharp and whole."
-             : "Turn on registration marks to line the negatives up: they cut a clear target in the middle of each side.")
+             : "Turn on registration marks to line the negatives up: they cut two clear targets in each side.")
             .font(.caption)
             .foregroundStyle(model.session.registration ? Color.secondary : Color.orange)
     }
@@ -198,7 +249,7 @@ struct SeparationControls: View {
     /// scan it, read it.
     @ViewBuilder private var coatsRows: some View {
         let path = model.session.coatsCurvePath
-        let stacked = model.separationKind == .stacked
+        let stacked = model.separationKind == .stacked || model.separationKind == .layers
         LabeledContent(stacked ? "Stack curve" : "Coats curve") {
             HStack {
                 Text(path?.lastPathComponent ?? "none").foregroundStyle(path == nil ? .secondary : .primary)
@@ -206,6 +257,12 @@ struct SeparationControls: View {
                 if path != nil { Button("Clear") { model.setCoatsCurve(nil) } }
             }
         }
+        if model.separationKind == .layers {
+            Text("Calibrate with Split by: Stacked, Duplicates (each part of a layered print is two films too), "
+                 + "and use its stack curve here.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        } else {
         HStack {
             Button("Use Chart as Photo") { model.openCoatsChart() }
             Button("Read Chart Scan…") {
@@ -221,6 +278,7 @@ struct SeparationControls: View {
              + "read a second print to check (each reading builds on the curve in use).")
             .font(.caption)
             .foregroundStyle(.secondary)
+        }
     }
 
     private func saveAll() {

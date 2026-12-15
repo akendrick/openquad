@@ -248,10 +248,24 @@ public struct GuideView: View {
                     ("Print them", "Turn on registration marks. Choose each negative under Show and print, and print it at "
                         + "100% with the same settings."),
                     ("Sandwich them", "Printed sides facing the same way, negative 1 next to the tissue. Over a "
-                        + "light, line up the cut-out targets on all four sides until each shines through sharp and "
+                        + "light, line up the cut-out targets, two on each side, until each shines through sharp and "
                         + "whole, then tape the edges."),
                     ("Calibrate the stack", "Use Chart as Photo, print every negative of it, sandwich, make one print, then "
                         + "Read Chart Scan…. The stack curve evens out the tones."),
+                ]),
+            Walkthrough(
+                title: "Layer a photo in depth",
+                summary: "A sharp foreground and a softer background, from stacked negatives.",
+                steps: [
+                    ("Cut out the foreground", "In your editor, save what is nearest as its own PNG or TIFF: the "
+                        + "photo's size, everything else transparent. A soft edge blends into the background."),
+                    ("Open Separations", "Open the whole photo, choose Split by: Layers and Choose the Foreground…. "
+                        + "Add a second cut-out for a middle layer if you like."),
+                    ("How it prints", "Each layer goes on two negatives, so every tone has two films' density. "
+                        + "Negative 1 carries the foreground, the middle one both, the last the background."),
+                    ("Sandwich them", "Negative 1 against the tissue, printed sides facing the same way. Line up the "
+                        + "cut-out targets, two on each side, until all eight shine through whole."),
+                    ("Calibrate", "Calibrate two duplicates (Split by: Stacked) and choose that stack curve here."),
                 ]),
             Walkthrough(
                 title: "Add marks and a step wedge",

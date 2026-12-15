@@ -59,6 +59,7 @@ extension AppModel {
     func applySeparation() {
         separationOverlap = min(separationOverlap, Double(narrowestBand))
         if separationKind == .stacked { return applyStack() }
+        if separationKind == .layers { return applyLayers() }
         guard separationKind == .tones else { return applyColourSeparation() }
         attempt {
             let plan = separationSplits.isEmpty ? nil
@@ -66,8 +67,35 @@ extension AppModel {
                                                overlap: separationOverlap)
             session.setColourSeparation(nil)
             session.setStack(nil)
+            try session.setLayers([])
             session.setSeparation(plan)
         }
+        refreshPreview()
+    }
+
+    // MARK: layers in depth
+
+    /// Layers: the cut-outs chosen so far, or none yet (one negative).
+    func applyLayers() {
+        if session.layers.isEmpty {
+            session.setSeparation(nil)
+            session.setStack(nil)
+            session.setColourSeparation(nil)
+        }
+        refreshPreview()
+    }
+
+    /// Add a cut-out in front of the others (the photo stays furthest back).
+    public func addLayer(_ url: URL) {
+        attempt { try session.setLayers(session.layerPaths + [url]) }
+        refreshPreview()
+    }
+
+    public func removeLayer(_ index: Int) {
+        guard session.layerPaths.indices.contains(index) else { return }
+        var paths = session.layerPaths
+        paths.remove(at: index)
+        attempt { try session.setLayers(paths) }
         refreshPreview()
     }
 
@@ -135,7 +163,7 @@ extension AppModel {
     // MARK: colour separations
 
     public enum SeparationKind: String, CaseIterable, Sendable {
-        case tones = "Tones", colours = "Colours", stacked = "Stacked"
+        case tones = "Tones", colours = "Colours", stacked = "Stacked", layers = "Layers"
     }
 
 
@@ -224,7 +252,7 @@ extension AppModel {
     }
 
     /// The preview is the coats map rather than a negative.
-    public var showingCoats: Bool { showCoats && session.negative && session.separated && session.stack == nil }
+    public var showingCoats: Bool { showCoats && session.negative && session.separated && session.stack == nil && session.layers.isEmpty }
 
 
     public func setShowOnPage(_ on: Bool) {

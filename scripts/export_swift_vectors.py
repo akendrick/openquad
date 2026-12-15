@@ -1471,7 +1471,38 @@ def separations_vectors(directory: Path) -> dict[str, Any]:
     stacked = [_digest(session.render_layer(session._photo().pixels, k)) for k in range(2)]
     session.set_layer(1)
     stacked_summary = session.summary()
+    # Layers: an 8-bit colour cut-out and a premultiplied 16-bit one, the photo's size.
+    import tifffile
+    from PIL import Image
+
+    from openquad.layering import load_layer
+
+    height, width = session._photo().pixels.shape
+    yy, xx = np.mgrid[0:height, 0:width]
+    rgba = np.zeros((height, width, 4), dtype=np.uint8)
+    near = (xx < width // 2) & (yy > height // 4)
+    rgba[near] = (200, 120, 60, 255)
+    rgba[(xx == width // 2) & (yy > height // 4)] = (200, 120, 60, 100)
+    Image.fromarray(rgba, "RGBA").save(directory / "layer-rgba.png")
+    alpha = np.where(xx > width // 3, (xx * 65535 // width), 0).astype(np.uint16)
+    grey = ((yy * 65535 // height).astype(np.uint64) * alpha // 65535).astype(np.uint16)
+    tifffile.imwrite(directory / "layer-assoc.tif", np.stack([grey, alpha], -1),
+                     photometric="minisblack", extrasamples=["assocalpha"])  # fmt: skip
+    layer_files = []
+    for name in ("layer-rgba.png", "layer-assoc.tif"):
+        loaded = load_layer(directory / name)
+        layer_files.append({"file": name, "grey": _digest(loaded.grey)["sha256"],
+                            "alpha": _digest(loaded.alpha)["sha256"]})  # fmt: skip
+    session.set_layers([directory / "layer-rgba.png", directory / "layer-assoc.tif"])
+    layered = [_digest(session.render_layer(session._photo().pixels, k)) for k in range(4)]
+    session.set_layer(2)
+    layered_summary = session.summary()
+    session.wedge = True
+    layered_wedge = _digest(session.render_layer(session._photo().pixels, 1))
+    session.wedge = False
     return {
+        "layer_files": layer_files, "layered": layered, "layered_summary": layered_summary,
+        "layered_wedge": layered_wedge,
         "stacks": stacks, "arranged": arranged,
         "stacked": stacked, "stacked_summary": stacked_summary,
         "plans": plans, "even": even, "labels": labels,

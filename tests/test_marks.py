@@ -18,7 +18,7 @@ from openquad.chart import (
     read_chart_page,
 )
 from openquad.cli import main
-from openquad.marks import PRINT_BORDER, add_print_marks, line_width, mark_mask
+from openquad.marks import PRINT_BORDER, add_print_marks, line_width, mark_mask, target_offsets
 from openquad.negative import NegativeSettings, fit_scale, make_negative
 from openquad.photo import Photo
 from openquad.session import PrintSession
@@ -49,8 +49,12 @@ def test_registration_targets_and_crop_marks() -> None:
     mask = mark_mask(200, 160, band, 300, guide=False, registration=True)
     line = line_width(band, 300)
     assert not mask[band:-band, band:-band].any()
-    for x, y in [(100, band // 2), (100, 159 - band // 2), (band // 2, 80), (199 - band // 2, 80)]:
-        assert mask[y, x]  # a target's cross at each side's middle
+    assert target_offsets(200, band) == [80, 119] and target_offsets(160, band) == [80]
+    assert target_offsets(1000, 75) == [250, 749]  # a quarter of the way in
+    for x, y in [(80, band // 2), (119, 159 - band // 2), (band // 2, 80)]:
+        assert mask[y + 6, x + 6]  # the disc, beside its cross
+    assert not mask[band // 2, 80]  # the cross is reversed inside the disc
+    assert mask[band // 2, 80 + band * 9 // 20]  # and carried on outside it
     assert mask[: band // 2, band - line].all()  # top-left crop mark, up from the corner
     assert mask[band - line, : band // 2].all()
     assert not mask[band // 2 + 1 : band - line, band - line].any()  # stops short of the image
