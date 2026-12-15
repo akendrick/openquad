@@ -59,4 +59,27 @@ and C reprinted larger to judge range and sharpness: `stack-test --stack duplica
 
 - 2026-12-14 17:27: both films printed on the ET-2900 (turned to fit Letter), jobs 3203 (film 1)
   and 3204 (film 2), same settings as before.
-- Contact print: not made yet. Use the first test's exposure.
+- Contact print made and dried. Scanned on the ET-2900 (eSCL, 300 dpi, Photo intent; the
+  scanner is now at 192.168.2.237). The full scan holds the photo, so it is kept outside the
+  repo; `BC-large-wedges-scan.jpg` is the wedges only. Exposure and film brand not recorded.
+
+L\* by step, median of a small box in each patch (paper reads 86 in this scan):
+
+| Strip | 0 | 2 | 4 | 5 | 6 | 8 | 10 | 12 | 14 | 16 | 18 | 20 | 22 | 24 | 26 | 28 | 30 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| B duplicates | 86 | 89 | 92 | 86 | 80 | 70 | 59 | 47 | 52 | 38 | 37 | 37 | 30 | 29 | 29 | 30 | 22 |
+| C boost | 91 | 89 | 82 | 82 | 75 | 47 | 39 | 36 | 34 | 37 | 24 | 42 | 24 | 23 | 26 | 28 | 27 |
+
+The sheet dried cockled, so the scan has diagonal shading bands; single readings can be off by
+5 L\* or more (C step 20 reads 42 inside a light band). The trend is clear all the same:
+
+- **B again has the better range.** White to step 4, then an even fall through steps 5-15 (86
+  to 44), still separating to about step 22 (~18 steps).
+- **C drops too fast.** White to step 2, then 75 to 41 in steps 6-9, and steps 10-30 sit within
+  about 15 L\* of each other: the mid-tones and shadows are compressed.
+- B reaches white sooner here (step 4) than on the first test (step 8): this print ran darker.
+- The B photo has a round dark spot and a lifted corner. They look like tissue faults (not on
+  the films).
+
+Result: duplicates stay the default. Next: the duplicate chart films (jobs 3201/3202) contact
+printed at this exposure and read into a stack curve.
