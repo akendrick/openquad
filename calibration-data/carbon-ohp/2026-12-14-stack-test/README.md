@@ -83,3 +83,19 @@ The sheet dried cockled, so the scan has diagonal shading bands; single readings
 
 Result: duplicates stay the default. Next: the duplicate chart films (jobs 3201/3202) contact
 printed at this exposure and read into a stack curve.
+
+## Stack curve v1 (2026-12-15)
+
+`carbon-orange-stack-duplicates-v1.oqproc`: a first stack curve for two duplicate orange films,
+built from the B wedge readings above (31 steps, medium smoothing) with `build_process_curve`,
+on top of the v0 (identity) process curve. It moves the photo's tones off the white steps 0-4 and
+the flat shadows past step 22. Predicted L\* at photo 0, 10 ... 100%: 22 28 37 45 52 59 66 73 79
+86 87. It comes from a cockled scan of a wedge, so it is rough: the next pass reads a full chart.
+
+Chart films through it: `openquad negative chart.tif --colour orange --process
+carbon-orange-letter.oqproc --registration --stack duplicates --coats-curve
+carbon-orange-stack-duplicates-v1.oqproc` (chart from `openquad target --kind chart-photo`),
+5.88 x 5.66 in, new disc targets cut clear on both films, labelled "OpenQuad stack chart v1,
+duplicates, orange, 2026-12-15, film k of 2". These replace the unprinted-through chart films
+from jobs 3201/3202 (identity curve, old black targets). Read the contact print with
+`openquad chart SCAN --process carbon-orange-stack-duplicates-v1.oqproc` to refine the curve.
