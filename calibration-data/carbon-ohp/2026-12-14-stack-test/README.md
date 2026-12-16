@@ -102,4 +102,26 @@ from jobs 3201/3202 (identity curve, old black targets). Read the contact print 
 
 - 2026-12-15 09:12: both v1 chart films printed on the ET-2900, jobs 3205 (film 1) and 3206
   (film 2), same settings as before (Letter, 300 ppi, premium glossy, high quality).
-- Contact print: not made yet. Use the B/C print's exposure.
+- 2026-12-16: contact print scanned on the ET-2900 (300 ppi, Photo). `chart-v1-scan.jpg` is the
+  chart alone, turned upright.
+
+### First reading of the v1 print (2026-12-16)
+
+Registration is right: all eight targets print whole and sharp, and the F reads correctly.
+`openquad chart` gives white L\* 86.7, black 26.2, mean error 7.5, worst 18.7, but much of that is
+the sheet: it dried wavy and the waves catch the scanner's light. The clear-film gaps between
+patches should all be one black and read L\* 22-45. Taking each patch's own surrounding gaps as
+its black (in linear light) cuts the patch-to-patch noise by a third (3.0 to 2.1 L\*). L\*, with
+that correction, every 10% of tone (patches smoothed, reach 5; combined is their average):
+
+| Tone % | 100 | 90 | 80 | 70 | 60 | 50 | 40 | 30 | 20 | 10 | 0 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Patches | 85 | 75 | 64 | 59 | 56 | 49 | 48 | 44 | 39 | 31 | 30 |
+| Strip | 84 | 80 | 72 | 66 | 61 | 56 | 54 | 47 | 36 | 31 | 31 |
+| Combined | 85 | 78 | 68 | 62 | 58 | 53 | 51 | 45 | 38 | 31 | 30 |
+| Target | 85 | 80 | 75 | 70 | 65 | 59 | 54 | 48 | 42 | 35 | 30 |
+
+v1 is close (combined mean error 4.2 L\*, goal 3). The tones from 85% to 45% print 5-8 L\* too
+dark. Patches and strip still differ by up to about 8 L\* in the lighter tones, so v2 waits for a
+second scan with the print turned 180 degrees: the shading from the waves changes sides, and
+averaging the two should cancel most of it.
