@@ -125,3 +125,30 @@ v1 is close (combined mean error 4.2 L\*, goal 3). The tones from 85% to 45% pri
 dark. Patches and strip still differ by up to about 8 L\* in the lighter tones, so v2 waits for a
 second scan with the print turned 180 degrees: the shading from the waves changes sides, and
 averaging the two should cancel most of it.
+
+## Stack curve v2 (2026-12-16)
+
+The v1 print was scanned again turned 180 degrees. The shading moved, as expected: patch noise is
+2.1 and 1.9 L\* in the two scans (each corrected by its gaps) and 1.7 in their average. Both scans
+give the same errors, so what is left is in the print. Average of the two scans:
+
+| Tone % | 100 | 90 | 80 | 70 | 60 | 50 | 40 | 30 | 20 | 10 | 0 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Patches | 86 | 75 | 65 | 58 | 54 | 51 | 48 | 44 | 39 | 33 | 29 |
+| Strip | 83 | 80 | 73 | 67 | 61 | 56 | 52 | 45 | 39 | 34 | 31 |
+| Combined | 85 | 77 | 69 | 63 | 57 | 53 | 50 | 44 | 39 | 33 | 30 |
+| Target | 85 | 80 | 75 | 70 | 64 | 59 | 54 | 48 | 42 | 35 | 30 |
+
+The print itself is uneven: the first column of patches is about 4 L\* lighter than its tone
+should be and the columns beside it 2-3 darker, and the strip, at the other edge, is 5-9 lighter
+than the patches from 80% to 60%. So the middle printed darker than the edges (light, contact or
+tissue; not known which).
+
+`carbon-orange-stack-duplicates-v2.oqproc` is built through v1 from the combined reading (patches
+and strip averaged, strong smoothing). v1 sent 100 87 80 75 71 66 59 51 38 15 0 for photo
+100, 90 ... 0%; v2 sends 100 97 86 81 77 72 66 57 45 22 0. Predicted L\* on the combined reading:
+81 80 75 70 65 59 54 48 41 35 31, within 1 of target below the white end. The highlights above
+90% have little room left, so watch that they still separate.
+
+Chart films through v2 are made like v1's, labelled "OpenQuad stack chart v2, duplicates, orange,
+2026-12-16, film k of 2". Not printed yet.
